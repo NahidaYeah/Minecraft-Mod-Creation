@@ -1,0 +1,1997 @@
+/* Minecraft Mod Creation - Fabric 26.4 project generator (pure JS, browser + Node). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.ModGen = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var MC_VERSION = '26.4';
+  var LOADER_VERSION = '0.20.1';
+  var FABRIC_API_VERSION = '0.169.4+26.4';
+  var LOOM_VERSION = '1.20.2';
+  var GRADLE_VERSION = '9.9.4';
+
+  var RARITIES = { common: null, uncommon: 'UNCOMMON', rare: 'RARE', epic: 'EPIC' };
+  var TOOL_MATERIALS = { wood: 'WOOD', stone: 'STONE', copper: 'COPPER', iron: 'IRON', diamond: 'DIAMOND', gold: 'GOLD', netherite: 'NETHERITE' };
+  var ARMOR_MATERIALS = { leather: 'LEATHER', copper: 'COPPER', chainmail: 'CHAINMAIL', iron: 'IRON', gold: 'GOLD', diamond: 'DIAMOND', turtle_scute: 'TURTLE_SCUTE', netherite: 'NETHERITE', armadillo_scute: 'ARMADILLO_SCUTE' };
+  var ARMOR_SLOTS = { helmet: 'HELMET', chestplate: 'CHESTPLATE', leggings: 'LEGGINGS', boots: 'BOOTS' };
+  var TOOL_KINDS = { sword: 'sword', pickaxe: 'pickaxe', axe: 'axe', shovel: 'shovel', hoe: 'hoe' };
+  var MOB_EFFECTS = {
+    speed: 'SPEED', strength: 'STRENGTH', regeneration: 'REGENERATION', resistance: 'RESISTANCE', fire_resistance: 'FIRE_RESISTANCE',
+    night_vision: 'NIGHT_VISION', absorption: 'ABSORPTION', jump_boost: 'JUMP_BOOST', glowing: 'GLOWING', health_boost: 'HEALTH_BOOST',
+    slowness: 'SLOWNESS', weakness: 'WEAKNESS', poison: 'POISON', wither: 'WITHER', hunger: 'HUNGER', saturation: 'SATURATION',
+    blindness: 'BLINDNESS', darkness: 'DARKNESS', levitation: 'LEVITATION', mining_fatigue: 'MINING_FATIGUE'
+  };
+  var SOUND_SETS = { wood: 'WOOD', stone: 'STONE', gravel: 'GRAVEL', grass: 'GRASS', metal: 'METAL', glass: 'GLASS', wool: 'WOOL', sand: 'SAND', snow: 'SNOW', crop: 'CROP', hard_crop: 'HARD_CROP', fire: 'FIRE', lily_pad: 'LILY_PAD', wet_grass: 'WET_GRASS' };
+  var ALTAR_SOUNDS = { beacon_activate: 'BEACON_ACTIVATE', beacon_deactivate: 'BEACON_DEACTIVATE', enchantment_table_use: 'ENCHANTMENT_TABLE_USE', amethyst_chime: 'AMETHYST_BLOCK_CHIME', player_levelup: 'PLAYER_LEVELUP', experience_pickup: 'EXPERIENCE_ORB_PICKUP' };
+  var ALTAR_PARTICLES = { happy_villager: 'HAPPY_VILLAGER', end_rod: 'END_ROD', totem: 'TOTEM_OF_UNDYING', enchant: 'ENCHANT', crit: 'CRIT', witch: 'WITCH', item_slime: 'ITEM_SLIME' };
+  var SPAWN_CATEGORIES = { hostile: 'MONSTER', passive: 'CREATURE' };
+
+  var JAVA_KEYWORDS = ('abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null var record yield sealed permits').split(' ').reduce(function (o, k) { o[k] = true; return o; }, {});
+
+  function jf(n) {
+    var v = Number(n);
+    if (!isFinite(v)) v = 0;
+    var s = String(v);
+    if (!/[.eE]/.test(s)) s += '.0';
+    return s + 'F';
+  }
+  function jd(n) {
+    var v = Number(n);
+    if (!isFinite(v)) v = 0;
+    var s = String(v);
+    if (!/[.eE]/.test(s)) s += '.0';
+    return s;
+  }
+  function ji(n, def) {
+    var v = parseInt(n, 10);
+    return isFinite(v) ? v : (def || 0);
+  }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function pascal(s) {
+    return String(s || '').split(/[^a-zA-Z0-9]+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join('');
+  }
+  function field(id) { return String(id).toUpperCase(); }
+  function modClassName(id) {
+    var base = pascal(id) || 'My';
+    return /Mod$/.test(base) ? base : base + 'Mod';
+  }
+  function toBytes(b) {
+    if (!b) return null;
+    if (b instanceof Uint8Array) return b;
+    if (typeof ArrayBuffer !== 'undefined' && b instanceof ArrayBuffer) return new Uint8Array(b);
+    if (typeof b === 'object' && typeof b.byteLength === 'number' && typeof b.length === 'number') return new Uint8Array(b);
+    if (typeof b === 'string') {
+      // base64 fallback
+      if (typeof atob === 'function') { var bin = atob(b); var arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); return arr; }
+      if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(b, 'base64'));
+    }
+    return null;
+  }
+  function hasBytes(b) { return !!b && (b instanceof Uint8Array || (typeof ArrayBuffer !== 'undefined' && b instanceof ArrayBuffer) || (typeof b === 'object' && typeof b.byteLength === 'number')); }
+  function isId(s) { return typeof s === 'string' && /^[a-z][a-z0-9_]{0,48}$/.test(s) && !JAVA_KEYWORDS[s]; }
+  function isMcId(s) { return typeof s === 'string' && /^([a-z0-9_.-]+:)?[a-z0-9_./-]+$/.test(s); }
+  function jsonStr(o) { return JSON.stringify(o, null, 2) + '\n'; }
+
+  // ---------------------------------------------------------------- validation
+  function validateConfig(config) {
+    var errors = [];
+    if (!config || typeof config !== 'object') return ['配置无效'];
+    var mod = config.mod || {};
+    if (!isId(mod.id)) errors.push('模组 ID 必须为小写字母开头的字母/数字/下划线组合（2-40 字符），且不能是 Java 关键字');
+    if (!mod.name || !String(mod.name).trim()) errors.push('请填写模组名称');
+    if (!mod.version || !/^[0-9A-Za-z][0-9A-Za-z._+-]*$/.test(String(mod.version))) errors.push('模组版本格式无效（例如 1.0.0）');
+    if (!mod.package || !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(mod.package)) errors.push('Java 包名格式无效（例如 com.example.mymod）');
+    if (mod.icon && !hasBytes(mod.icon)) errors.push('模组图标必须为 PNG 文件');
+
+    var items = config.items || [];
+    var blocks = config.blocks || [];
+    var mobs = config.mobs || [];
+    var recipes = config.recipes || [];
+    var container = config.container || null;
+    var redstone = config.redstone || null;
+    var crop = config.crop || null;
+    var altar = config.altar || null;
+
+    var itemIds = {};
+    function claimItemId(id, what) {
+      if (!isId(id)) { errors.push(what + ' ID 无效: ' + id); return; }
+      if (itemIds[id]) errors.push('物品 ID 重复: ' + id + '（' + itemIds[id] + ' 与 ' + what + ' 冲突，方块也会占用同名物品 ID）');
+      else itemIds[id] = what;
+    }
+    var blockIds = {};
+    function claimBlockId(id, what) {
+      if (!isId(id)) { errors.push(what + ' ID 无效: ' + id); return; }
+      if (blockIds[id]) errors.push('方块 ID 重复: ' + id);
+      blockIds[id] = what;
+    }
+
+    items.forEach(function (it, i) {
+      var label = '物品 ' + (it.id || ('#' + (i + 1)));
+      claimItemId(it.id, label);
+      if (!it.name || !String(it.name).trim()) errors.push(label + ' 缺少显示名称');
+      if (it.kind === 'food') {
+        if (ji(it.nutrition) < 0 || ji(it.nutrition) > 20) errors.push(label + ' 饱食度需在 0-20 之间');
+        if (Number(it.saturation) < 0) errors.push(label + ' 饱和度不能为负');
+      }
+      if (it.kind === 'tool' && !TOOL_KINDS[it.toolType]) errors.push(label + ' 工具类型无效');
+      if (it.kind === 'armor' && (!ARMOR_MATERIALS[it.armorMaterial] || !ARMOR_SLOTS[it.slot])) errors.push(label + ' 盔甲材料或部位无效');
+      if (!hasBytes(it.texture)) errors.push(label + ' 需要上传 PNG 材质');
+    });
+
+    blocks.forEach(function (b, i) {
+      var label = '方块 ' + (b.id || ('#' + (i + 1)));
+      claimBlockId(b.id, label);
+      claimItemId(b.id, label + '（方块物品）');
+      if (!b.name || !String(b.name).trim()) errors.push(label + ' 缺少显示名称');
+      if (['cube_all', 'cross', 'slab', 'stairs'].indexOf(b.shape) < 0) errors.push(label + ' 形状无效');
+      if (!hasBytes(b.texture)) errors.push(label + ' 需要上传 PNG 材质');
+      if (b.requiresTool && !b.toolType) errors.push(label + ' 勾选“需要正确工具”时必须选择工具类型');
+      var dr = b.drops || {};
+      if (dr.mode === 'item' && !isMcId(dr.item)) errors.push(label + ' 自定义掉落物 ID 无效');
+    });
+
+    mobs.forEach(function (m, i) {
+      var label = '生物 ' + (m.id || ('#' + (i + 1)));
+      if (!isId(m.id)) errors.push(label + ' ID 无效');
+      else if (blockIds[m.id] || itemIds[m.id]) errors.push('生物 ID 与已有物品/方块 ID 冲突: ' + m.id);
+      if (!m.name || !String(m.name).trim()) errors.push(label + ' 缺少显示名称');
+      if (!hasBytes(m.texture)) errors.push(label + ' 需要上传实体皮肤 PNG');
+      if (m.model === 'cube' && (ji(m.size, 2) < 1 || ji(m.size, 2) > 8)) errors.push(label + ' 方块生物尺寸需在 1-8 之间');
+      if (m.spawnEgg) claimItemId((m.id || 'mob') + '_spawn_egg', label + ' 刷怪蛋');
+      (m.drops || []).forEach(function (d) {
+        if (!isMcId(d.item)) errors.push(label + ' 掉落物 ID 无效: ' + d.item);
+      });
+    });
+
+    var recipeIds = {};
+    recipes.forEach(function (r, i) {
+      var label = '配方 ' + (r.id || ('#' + (i + 1)));
+      if (!isId(r.id)) errors.push(label + ' ID 无效');
+      else if (recipeIds[r.id]) errors.push('配方 ID 重复: ' + r.id);
+      else recipeIds[r.id] = 1;
+      if (!isMcId((r.result || {}).id)) errors.push(label + ' 产物 ID 无效');
+      if (r.type === 'crafting_shaped') {
+        var pat = r.pattern || [];
+        if (!pat.length || pat.some(function (row) { return typeof row !== 'string' || !row.length; })) errors.push(label + ' 图案不能为空');
+        var w = pat.length ? pat[0].length : 0;
+        if (pat.some(function (row) { return row.length !== w; })) errors.push(label + ' 图案每行长度必须相同');
+        var used = {};
+        pat.forEach(function (row) { for (var k = 0; k < row.length; k++) { if (row[k] !== ' ') used[row[k]] = true; } });
+        var any = false;
+        Object.keys(used).forEach(function (ch) { any = true; if (!(r.key || {})[ch] || !isMcId(r.key[ch])) errors.push(label + ' 图案符号 "' + ch + '" 缺少材料'); });
+        if (!any) errors.push(label + ' 图案至少需要一个材料');
+      } else if (r.type === 'crafting_shapeless') {
+        if (!r.ingredients || !r.ingredients.length) errors.push(label + ' 无序合成至少需要一个材料');
+        else r.ingredients.forEach(function (ing) { if (!isMcId(ing)) errors.push(label + ' 材料 ID 无效: ' + ing); });
+      } else if (['smelting', 'blasting', 'smoking'].indexOf(r.type) >= 0) {
+        if (!isMcId(r.ingredient)) errors.push(label + ' 原料 ID 无效');
+      } else if (r.type === 'stonecutting') {
+        if (!isMcId(r.ingredient)) errors.push(label + ' 原料 ID 无效');
+      } else {
+        errors.push(label + ' 配方类型无效');
+      }
+    });
+
+    if (container) {
+      claimBlockId(container.id, '容器方块');
+      claimItemId(container.id, '容器方块（方块物品）');
+      if (!container.name) errors.push('容器方块缺少显示名称');
+      if (!hasBytes(container.texture)) errors.push('容器方块需要上传方块材质 PNG');
+      if (container.guiTexture && !hasBytes(container.guiTexture)) errors.push('容器 GUI 材质必须为 PNG');
+    }
+    if (redstone) {
+      claimBlockId(redstone.id, '红石方块');
+      claimItemId(redstone.id, '红石方块（方块物品）');
+      if (!redstone.name) errors.push('红石方块缺少显示名称');
+      if (!hasBytes(redstone.texture) || !hasBytes(redstone.texturePowered)) errors.push('红石方块需要上传未激活与激活两张 PNG 材质');
+    }
+    if (crop) {
+      claimBlockId(crop.id, '作物方块');
+      var seedsId = crop.seedsId || (crop.id + '_seeds');
+      claimItemId(seedsId, '作物种子');
+      if (!crop.name) errors.push('作物缺少方块名称');
+      if (!crop.seedsName) errors.push('作物缺少种子名称');
+      if (!isMcId(crop.product)) errors.push('作物收获产物 ID 无效');
+      var texs = crop.textures || [];
+      if (texs.length < 4 && crop.texture) texs = [crop.texture, crop.texture, crop.texture, crop.texture];
+      if (texs.length < 4 || texs.slice(0, 4).some(function (t) { return !hasBytes(t); })) errors.push('作物需要 4 个生长阶段的 PNG 材质');
+    }
+    if (altar) {
+      claimBlockId(altar.id, '祭坛方块');
+      claimItemId(altar.id, '祭坛方块（方块物品）');
+      if (!altar.name) errors.push('祭坛方块缺少显示名称');
+      if (!hasBytes(altar.texture)) errors.push('祭坛方块需要上传方块材质 PNG');
+      if (!isMcId(altar.requiredBlock)) errors.push('祭坛所需方块 ID 无效');
+      if (!MOB_EFFECTS[altar.effect]) errors.push('祭坛药水效果无效');
+      if (!ALTAR_SOUNDS[altar.activationSound]) errors.push('祭坛音效无效');
+      if (!ALTAR_PARTICLES[altar.particle]) errors.push('祭坛粒子无效');
+    }
+
+    var mx = config.mixins || {};
+    if (mx.blockBreakSpeed && mx.blockBreakSpeed.enabled) {
+      if (!mx.blockBreakSpeed.blocks || !mx.blockBreakSpeed.blocks.length) errors.push('方块挖掘速度 Mixin 需要至少选择一个原版方块');
+      (mx.blockBreakSpeed.blocks || []).forEach(function (id) { if (!isMcId(id)) errors.push('Mixin 方块 ID 无效: ' + id); });
+    }
+    if (mx.itemMaxStack && mx.itemMaxStack.enabled) {
+      var list = mx.itemMaxStack.items || [];
+      if (!list.length) errors.push('物品堆叠上限 Mixin 需要至少配置一个物品');
+      list.forEach(function (it) {
+        if (!isMcId(it.item)) errors.push('Mixin 物品 ID 无效: ' + it.item);
+        if (ji(it.max) < 1 || ji(it.max) > 999) errors.push('Mixin 堆叠上限需在 1-999 之间');
+      });
+    }
+    if (mx.mobMaxHealth && mx.mobMaxHealth.enabled) {
+      if (!mx.mobMaxHealth.mobs || !mx.mobMaxHealth.mobs.length) errors.push('生物生命上限 Mixin 需要至少选择一个原版生物');
+      (mx.mobMaxHealth.mobs || []).forEach(function (id) { if (!isMcId(id)) errors.push('Mixin 生物 ID 无效: ' + id); });
+    }
+
+    (config.customModels || []).forEach(function (cm) {
+      if (!/^models\/(item|block)\/[a-z0-9_]+$/.test(cm.target || '')) errors.push('自定义模型目标路径无效: ' + (cm.target || ''));
+      try { JSON.parse(cm.json); } catch (e) { errors.push('自定义模型 JSON 解析失败（' + cm.target + '）: ' + e.message); }
+    });
+
+    return errors;
+  }
+
+  // ---------------------------------------------------------------- stairs blockstate
+  var STAIR_ROT = {
+    east: {
+      bottom: { inner_left: { y: 270 }, inner_right: {}, outer_left: { y: 270 }, outer_right: {}, straight: {} },
+      top: { inner_left: { x: 180 }, inner_right: { x: 180, y: 90 }, outer_left: { x: 180 }, outer_right: { x: 180, y: 90 }, straight: { x: 180 } }
+    },
+    north: {
+      bottom: { inner_left: { y: 180 }, inner_right: { y: 270 }, outer_left: { y: 180 }, outer_right: { y: 270 }, straight: { y: 270 } },
+      top: { inner_left: { x: 180, y: 270 }, inner_right: { x: 180 }, outer_left: { x: 180, y: 270 }, outer_right: { x: 180 }, straight: { x: 180, y: 270 } }
+    },
+    south: {
+      bottom: { inner_left: {}, inner_right: { y: 90 }, outer_left: {}, outer_right: { y: 90 }, straight: { y: 90 } },
+      top: { inner_left: { x: 180, y: 90 }, inner_right: { x: 180, y: 180 }, outer_left: { x: 180, y: 90 }, outer_right: { x: 180, y: 180 }, straight: { x: 180, y: 90 } }
+    },
+    west: {
+      bottom: { inner_left: { y: 90 }, inner_right: { y: 180 }, outer_left: { y: 90 }, outer_right: { y: 180 }, straight: { y: 180 } },
+      top: { inner_left: { x: 180, y: 180 }, inner_right: { x: 180, y: 270 }, outer_left: { x: 180, y: 180 }, outer_right: { x: 180, y: 270 }, straight: { x: 180, y: 180 } }
+    }
+  };
+  function stairsBlockstate(ns, id) {
+    var variants = {};
+    ['east', 'north', 'south', 'west'].forEach(function (facing) {
+      ['bottom', 'top'].forEach(function (half) {
+        ['inner_left', 'inner_right', 'outer_left', 'outer_right', 'straight'].forEach(function (shape) {
+          var model = shape === 'straight' ? ns + ':block/' + id : ns + ':block/' + id + (shape.indexOf('inner') === 0 ? '_inner' : '_outer');
+          var rot = STAIR_ROT[facing][half][shape];
+          var v = { model: model };
+          if (Object.keys(rot).length) {
+            v.uvlock = true;
+            if (rot.x) v.x = rot.x;
+            if (rot.y) v.y = rot.y;
+          }
+          variants['facing=' + facing + ',half=' + half + ',shape=' + shape] = v;
+        });
+      });
+    });
+    return { variants: variants };
+  }
+
+  // ---------------------------------------------------------------- main generator
+  function generateProject(config, wrapper) {
+    var errors = validateConfig(config);
+    if (errors.length) throw new Error('配置校验失败:\n- ' + errors.join('\n- '));
+    if (!wrapper || !wrapper.gradlew || !wrapper.gradlewBat || !wrapper.jar) throw new Error('缺少 Gradle Wrapper 文件');
+
+    var mod = config.mod;
+    var ns = mod.id;
+    var pkg = mod.package;
+    var pkgPath = pkg.replace(/\./g, '/');
+    var className = modClassName(ns);
+    var clientClassName = className + 'Client';
+    var modName = String(mod.name).trim();
+    var modVersion = String(mod.version).trim();
+    var authors = Array.isArray(mod.authors) ? mod.authors.filter(Boolean) : (mod.authors ? [mod.authors] : []);
+    var description = String(mod.description || '');
+    var license = String(mod.license || 'All Rights Reserved');
+    var items = config.items || [];
+    var blocks = config.blocks || [];
+    var mobs = config.mobs || [];
+    var recipes = config.recipes || [];
+    var container = config.container || null;
+    var redstone = config.redstone || null;
+    var crop = config.crop || null;
+    var altar = config.altar || null;
+    var customModels = config.customModels || [];
+    var mx = config.mixins || {};
+
+    var cropTextures = [];
+    if (crop) {
+      cropTextures = crop.textures && crop.textures.length >= 4 ? crop.textures.slice(0, 4) : [crop.texture, crop.texture, crop.texture, crop.texture];
+    }
+    var seedsId = crop ? (crop.seedsId || (crop.id + '_seeds')) : null;
+
+    var mixinBlockSpeed = !!(mx.blockBreakSpeed && mx.blockBreakSpeed.enabled);
+    var mixinStack = !!(mx.itemMaxStack && mx.itemMaxStack.enabled);
+    var mixinMobHealth = !!(mx.mobMaxHealth && mx.mobMaxHealth.enabled);
+    var mixinNames = [];
+    if (mixinBlockSpeed) mixinNames.push('BlockBreakSpeedMixin');
+    if (mixinStack) mixinNames.push('ItemMaxStackSizeMixin');
+    if (mixinMobHealth) mixinNames.push('MobMaxHealthMixin');
+    var hasMixins = mixinNames.length > 0;
+    var needsClient = mobs.length > 0 || !!container;
+    var needsAW = mobs.some(function (m) { return m.naturalSpawn && m.naturalSpawn.enabled; });
+
+    var tabRefs = [];
+    blocks.forEach(function (b) { tabRefs.push('ModBlocks.' + field(b.id) + '_ITEM'); });
+    items.forEach(function (it) { tabRefs.push('ModItems.' + field(it.id)); });
+    if (crop) tabRefs.push('ModItems.' + field(seedsId));
+    mobs.forEach(function (m) { if (m.spawnEgg) tabRefs.push('ModEntities.' + field(m.id) + '_SPAWN_EGG'); });
+    var hasContent = blocks.length > 0 || items.length > 0 || mobs.length > 0 || !!container || !!redstone || !!crop || !!altar;
+
+    var files = {};
+    function add(path, content) { files[path] = content; }
+    function addJson(path, obj) { files[path] = jsonStr(obj); }
+    function addBytes(path, b) { if (b) files[path] = toBytes(b); }
+
+    // ---------------- project files
+    add('settings.gradle',
+      'pluginManagement {\n' +
+      '    repositories {\n' +
+      '        maven {\n' +
+      '            name = "Fabric"\n' +
+      '            url = "https://maven.fabricmc.net/"\n' +
+      '        }\n' +
+      '        mavenCentral()\n' +
+      '        gradlePluginPortal()\n' +
+      '    }\n' +
+      '}\n\n' +
+      'rootProject.name = "' + ns + '"\n');
+    add('gradle.properties',
+      'org.gradle.jvmargs=-Xmx2G\n' +
+      'org.gradle.parallel=true\n' +
+      'org.gradle.configuration-cache=false\n\n' +
+      'minecraft_version=' + MC_VERSION + '\n' +
+      'loader_version=' + LOADER_VERSION + '\n' +
+      'fabric_api_version=' + FABRIC_API_VERSION + '\n' +
+      'loom_version=' + LOOM_VERSION + '\n\n' +
+      'mod_version=' + modVersion + '\n' +
+      'maven_group=' + pkg + '\n' +
+      'archives_base_name=' + ns + '\n');
+    var gradle =
+      "plugins {\n    id 'net.fabricmc.fabric-loom' version \"${loom_version}\"\n}\n\n" +
+      'version = project.mod_version\n' +
+      'group = project.maven_group\n\n' +
+      'base {\n    archivesName = project.archives_base_name\n}\n\n' +
+      'repositories {\n}\n\n' +
+      'loom {\n' +
+      '    splitEnvironmentSourceSets()\n\n' +
+      '    mods {\n' +
+      '        "' + ns + '" {\n' +
+      '            sourceSet sourceSets.main\n' +
+      '            sourceSet sourceSets.client\n' +
+      '        }\n' +
+      '    }\n' +
+      (needsAW ? '\n    accessWidenerPath = file("src/main/resources/' + ns + '.accesswidener")\n' : '') +
+      '}\n\n' +
+      'dependencies {\n' +
+      '    minecraft "com.mojang:minecraft:${project.minecraft_version}"\n' +
+      '    implementation "net.fabricmc:fabric-loader:${project.loader_version}"\n' +
+      '    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"\n' +
+      '}\n\n' +
+      'processResources {\n' +
+      '    def version = project.version\n' +
+      '    inputs.property "version", version\n\n' +
+      '    filesMatching("fabric.mod.json") {\n' +
+      '        expand "version": version\n' +
+      '    }\n' +
+      '}\n\n' +
+      'tasks.withType(JavaCompile).configureEach {\n' +
+      '    it.options.release = 25\n' +
+      '}\n\n' +
+      'java {\n' +
+      '    sourceCompatibility = JavaVersion.VERSION_25\n' +
+      '    targetCompatibility = JavaVersion.VERSION_25\n' +
+      '}\n';
+    add('build.gradle', gradle);
+    add('gradlew', wrapper.gradlew);
+    add('gradlew.bat', wrapper.gradlewBat);
+    addBytes('gradle/wrapper/gradle-wrapper.jar', wrapper.jar);
+    add('gradle/wrapper/gradle-wrapper.properties',
+      'distributionBase=GRADLE_USER_HOME\n' +
+      'distributionPath=wrapper/dists\n' +
+      'distributionUrl=https\\://services.gradle.org/distributions/gradle-' + GRADLE_VERSION + '-bin.zip\n' +
+      'networkTimeout=10000\n' +
+      'validateDistributionUrl=true\n' +
+      'zipStoreBase=GRADLE_USER_HOME\n' +
+      'zipStorePath=wrapper/dists\n');
+    add('.gitignore', 'build/\n.gradle/\nrun/\n.idea/\n*.iml\nout/\n');
+    add('README.md',
+      '# ' + modName + '\n\n' +
+      'Minecraft **' + MC_VERSION + '** / Fabric mod (Loader ' + LOADER_VERSION + ', Fabric API ' + FABRIC_API_VERSION + ').\n\n' +
+      '## 构建\n\n' +
+      '需要 JDK 25。\n\n' +
+      '- Windows: `gradlew.bat build`\n' +
+      '- macOS / Linux: `./gradlew build`\n\n' +
+      '生成的模组位于 `build/libs/' + ns + '-' + modVersion + '.jar`，将其放入 `.minecraft/mods`（需安装 Fabric API）。\n');
+
+    // ---------------- fabric.mod.json
+    var fmj = {
+      schemaVersion: 1,
+      id: ns,
+      version: '${version}',
+      name: modName,
+      description: description,
+      authors: authors,
+      license: license,
+      environment: '*',
+      entrypoints: { main: [pkg + '.' + className] },
+      depends: { fabricloader: '>=' + LOADER_VERSION, minecraft: '~' + MC_VERSION, java: '>=25', 'fabric-api': '*' }
+    };
+    if (needsClient) fmj.entrypoints.client = [pkg + '.client.' + clientClassName];
+    if (mod.icon) {
+      fmj.icon = 'assets/' + ns + '/icon.png';
+      addBytes('src/main/resources/assets/' + ns + '/icon.png', mod.icon);
+    }
+    if (hasMixins) fmj.mixins = [ns + '.mixins.json'];
+    if (needsAW) fmj.accessWidener = ns + '.accesswidener';
+    addJson('src/main/resources/fabric.mod.json', fmj);
+
+    if (hasMixins) {
+      addJson('src/main/resources/' + ns + '.mixins.json', {
+        required: true,
+        package: pkg + '.mixin',
+        compatibilityLevel: 'JAVA_25',
+        mixins: mixinNames,
+        injectors: { defaultRequire: 1 },
+        overwrites: { requireAnnotations: true }
+      });
+    }
+    if (needsAW) {
+      add('src/main/resources/' + ns + '.accesswidener',
+        'accessWidener v2 official\n' +
+        'accessible method net/minecraft/world/entity/SpawnPlacements register (Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/SpawnPlacementType;Lnet/minecraft/world/level/levelgen/Heightmap$Types;Lnet/minecraft/world/entity/SpawnPlacements$SpawnPredicate;)V\n');
+    }
+
+    // ---------------- lang
+    var lang = {};
+    lang['itemGroup.' + ns + '.tab'] = modName;
+    if (container) {
+      lang['block.' + ns + '.' + container.id] = container.name;
+      lang['item.' + ns + '.' + container.id] = container.name;
+      lang['container.' + ns + '.' + container.id] = container.name;
+    }
+    if (redstone) {
+      lang['block.' + ns + '.' + redstone.id] = redstone.name;
+      lang['item.' + ns + '.' + redstone.id] = redstone.name;
+    }
+    if (altar) {
+      lang['block.' + ns + '.' + altar.id] = altar.name;
+      lang['item.' + ns + '.' + altar.id] = altar.name;
+    }
+    if (crop) {
+      lang['block.' + ns + '.' + crop.id] = crop.name;
+      lang['item.' + ns + '.' + seedsId] = crop.seedsName;
+    }
+
+    var tags = { 'mineable/pickaxe': [], 'mineable/axe': [], 'mineable/shovel': [], 'mineable/hoe': [], needs_stone_tool: [], needs_iron_tool: [], needs_diamond_tool: [] };
+    var blockSoundsImport = true;
+
+    // ---------------- items
+    var itemBody = [];
+    var itemFields = [];
+    items.forEach(function (it) {
+      var kind = it.kind || 'basic';
+      var fid = field(it.id);
+      itemFields.push('    public static Item ' + fid + ';');
+      addBytes('src/main/resources/assets/' + ns + '/textures/item/' + it.id + '.png', it.texture);
+      addJson('src/main/resources/assets/' + ns + '/items/' + it.id + '.json', { model: { type: 'minecraft:model', model: ns + ':item/' + it.id } });
+      var parent = kind === 'tool' ? 'minecraft:item/handheld' : 'minecraft:item/generated';
+      addJson('src/main/resources/assets/' + ns + '/models/item/' + it.id + '.json', { parent: parent, textures: { layer0: ns + ':item/' + it.id } });
+      lang['item.' + ns + '.' + it.id] = it.name;
+
+      itemBody.push('        props = props("' + it.id + '");');
+      var rarity = RARITIES[it.rarity || 'common'];
+      if (kind === 'basic' || kind === 'food') {
+        itemBody.push('        props.stacksTo(' + clamp(ji(it.stackSize, 64), 1, 64) + ');');
+      }
+      if (kind === 'basic' || kind === 'food') {
+        if (rarity) itemBody.push('        props.rarity(Rarity.' + rarity + ');');
+        if (it.fireproof) itemBody.push('        props.fireResistant();');
+      }
+      if (kind === 'food') {
+        var eatSec = Number(it.eatSeconds) > 0 ? Number(it.eatSeconds) : 1.6;
+        var consume = '.consumeSeconds(' + jf(eatSec) + ').animation(ItemUseAnimation.EAT)';
+        (it.effects || []).forEach(function (ef) {
+          var fx = MOB_EFFECTS[ef.effect] || 'REGENERATION';
+          var ticks = Math.max(1, Math.round(Number(ef.duration || 5) * 20));
+          var amp = clamp(ji(ef.amplifier, 0), 0, 4);
+          var prob = ef.probability === undefined ? 1 : clamp(Number(ef.probability), 0, 1);
+          consume += '.onConsume(new ApplyStatusEffectsConsumeEffect(new MobEffectInstance(MobEffects.' + fx + ', ' + ticks + ', ' + amp + '), ' + jf(prob) + '))';
+        });
+        itemBody.push('        props.food(new FoodProperties(' + clamp(ji(it.nutrition, 4), 0, 20) + ', ' + jf(Math.max(0, Number(it.saturation || 0))) + ', ' + (it.alwaysEat ? 'true' : 'false') + '), Consumables.defaultFood()' + consume + '.build());');
+      } else if (kind === 'tool') {
+        if (rarity) itemBody.push('        props.rarity(Rarity.' + rarity + ');');
+        if (it.fireproof) itemBody.push('        props.fireResistant();');
+        var tk = TOOL_KINDS[it.toolType] || 'sword';
+        var tm = TOOL_MATERIALS[it.material] || 'IRON';
+        var defaults = { sword: [3.0, -2.4], pickaxe: [1.0, -2.8], axe: [5.0, -3.0], shovel: [1.5, -3.0], hoe: [-2.0, -3.0] }[tk];
+        var ad = it.attackDamage === undefined || it.attackDamage === '' ? defaults[0] : Number(it.attackDamage);
+        var as = it.attackSpeed === undefined || it.attackSpeed === '' ? defaults[1] : Number(it.attackSpeed);
+        itemBody.push('        props.' + tk + '(ToolMaterial.' + tm + ', ' + jf(ad) + ', ' + jf(as) + ');');
+      } else if (kind === 'armor') {
+        if (rarity) itemBody.push('        props.rarity(Rarity.' + rarity + ');');
+        if (it.fireproof) itemBody.push('        props.fireResistant();');
+        var am = ARMOR_MATERIALS[it.armorMaterial] || 'IRON';
+        var slot = ARMOR_SLOTS[it.slot] || 'HELMET';
+        itemBody.push('        props.humanoidArmor(ArmorMaterials.' + am + ', ArmorType.' + slot + ');');
+      }
+      itemBody.push('        ' + fid + ' = register("' + it.id + '", props);');
+    });
+
+    var seedsField = null;
+    if (crop) {
+      seedsField = field(seedsId);
+      itemFields.push('    public static BlockItem ' + seedsField + ';');
+      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + crop.id + '_stage0.png', cropTextures[0]);
+      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + crop.id + '_stage1.png', cropTextures[1]);
+      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + crop.id + '_stage2.png', cropTextures[2]);
+      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + crop.id + '_stage3.png', cropTextures[3]);
+      addJson('src/main/resources/assets/' + ns + '/items/' + seedsId + '.json', { model: { type: 'minecraft:model', model: ns + ':item/' + seedsId } });
+      addJson('src/main/resources/assets/' + ns + '/models/item/' + seedsId + '.json', { parent: 'minecraft:item/generated', textures: { layer0: ns + ':block/' + crop.id + '_stage0' } });
+      lang['item.' + ns + '.' + seedsId] = crop.seedsName;
+      itemBody.push('        ' + seedsField + ' = registerSeeds("' + seedsId + '", ModBlocks.' + field(crop.id) + ');');
+    }
+
+    // ---------------- blocks (regular)
+    var blockFields = [];
+    var blockBody = [];
+    var blockInnerClassNeeded = {};
+
+    function propsExpr(id, o) {
+      var s = 'BlockBehaviour.Properties.of().setId(blockKey("' + id + '")).strength(' + jf(o.hardness) + ', ' + jf(o.resistance) + ').sound(BlockSoundSets.' + (SOUND_SETS[o.sound] || 'STONE') + ')';
+      (o.extra || []).forEach(function (e) { s += '.' + e; });
+      if (o.light > 0) s += '.lightLevel(state -> ' + clamp(ji(o.light), 0, 15) + ')';
+      if (o.requiresTool) s += '.requiresCorrectToolForDrops()';
+      return s;
+    }
+
+    blocks.forEach(function (b) {
+      var fid = field(b.id);
+      var shape = b.shape || 'cube_all';
+      var hardness = Math.max(0, Number(b.hardness === undefined ? 3.0 : b.hardness));
+      var resistance = Math.max(0, Number(b.resistance === undefined ? hardness : b.resistance));
+      var light = ji(b.light, 0);
+      var sound = b.sound || 'stone';
+      var extra = shape === 'cross' ? ['noCollision()', 'noOcclusion()'] : [];
+      var props = propsExpr(b.id, { hardness: hardness, resistance: resistance, sound: sound, light: light, requiresTool: !!b.requiresTool, extra: extra });
+      blockFields.push('    public static Block ' + fid + ';');
+      blockFields.push('    public static BlockItem ' + fid + '_ITEM;');
+      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + b.id + '.png', b.texture);
+      lang['block.' + ns + '.' + b.id] = b.name;
+      lang['item.' + ns + '.' + b.id] = b.name;
+
+      if (shape === 'cube_all') {
+        addJson('src/main/resources/assets/' + ns + '/blockstates/' + b.id + '.json', { variants: { '': { model: ns + ':block/' + b.id } } });
+        addJson('src/main/resources/assets/' + ns + '/models/block/' + b.id + '.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + b.id } });
+        addJson('src/main/resources/assets/' + ns + '/items/' + b.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + b.id } });
+        blockBody.push('        ' + fid + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + b.id + '"), new Block(' + props + '));');
+      } else if (shape === 'cross') {
+        addJson('src/main/resources/assets/' + ns + '/blockstates/' + b.id + '.json', { variants: { '': { model: ns + ':block/' + b.id } } });
+        addJson('src/main/resources/assets/' + ns + '/models/block/' + b.id + '.json', { parent: 'minecraft:block/cross', textures: { cross: ns + ':block/' + b.id } });
+        addJson('src/main/resources/assets/' + ns + '/models/item/' + b.id + '.json', { parent: 'minecraft:item/generated', textures: { layer0: ns + ':block/' + b.id } });
+        addJson('src/main/resources/assets/' + ns + '/items/' + b.id + '.json', { model: { type: 'minecraft:model', model: ns + ':item/' + b.id } });
+        blockBody.push('        ' + fid + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + b.id + '"), new Block(' + props + '));');
+      } else if (shape === 'slab') {
+        addJson('src/main/resources/assets/' + ns + '/blockstates/' + b.id + '.json', {
+          variants: {
+            'type=bottom': { model: ns + ':block/' + b.id },
+            'type=top': { model: ns + ':block/' + b.id + '_top' },
+            'type=double': { model: ns + ':block/' + b.id + '_double' }
+          }
+        });
+        addJson('src/main/resources/assets/' + ns + '/models/block/' + b.id + '.json', { parent: 'minecraft:block/slab', textures: { bottom: ns + ':block/' + b.id, side: ns + ':block/' + b.id, top: ns + ':block/' + b.id } });
+        addJson('src/main/resources/assets/' + ns + '/models/block/' + b.id + '_top.json', { parent: 'minecraft:block/slab_top', textures: { bottom: ns + ':block/' + b.id, side: ns + ':block/' + b.id, top: ns + ':block/' + b.id } });
+        addJson('src/main/resources/assets/' + ns + '/models/block/' + b.id + '_double.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + b.id } });
+        addJson('src/main/resources/assets/' + ns + '/items/' + b.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + b.id } });
+        blockBody.push('        ' + fid + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + b.id + '"), new SlabBlock(' + props + '));');
+      } else if (shape === 'stairs') {
+        addJson('src/main/resources/assets/' + ns + '/blockstates/' + b.id + '.json', stairsBlockstate(ns, b.id));
+        addJson('src/main/resources/assets/' + ns + '/models/block/' + b.id + '.json', { parent: 'minecraft:block/stairs', textures: { bottom: ns + ':block/' + b.id, side: ns + ':block/' + b.id, top: ns + ':block/' + b.id } });
+        addJson('src/main/resources/assets/' + ns + '/models/block/' + b.id + '_inner.json', { parent: 'minecraft:block/inner_stairs', textures: { bottom: ns + ':block/' + b.id, side: ns + ':block/' + b.id, top: ns + ':block/' + b.id } });
+        addJson('src/main/resources/assets/' + ns + '/models/block/' + b.id + '_outer.json', { parent: 'minecraft:block/outer_stairs', textures: { bottom: ns + ':block/' + b.id, side: ns + ':block/' + b.id, top: ns + ':block/' + b.id } });
+        addJson('src/main/resources/assets/' + ns + '/items/' + b.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + b.id } });
+        blockBody.push('        ' + fid + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + b.id + '"), new ModStairsBlock(Blocks.STONE.defaultBlockState(), ' + props + ', ' + jf(resistance) + '));');
+      }
+      blockBody.push('        ' + fid + '_ITEM = registerBlockItem("' + b.id + '", ' + fid + ');');
+
+      // loot
+      var dr = b.drops || { mode: 'self' };
+      var dropMode = dr.mode || 'self';
+      var dropItem = dropMode === 'self' ? ns + ':' + b.id : (dropMode === 'item' ? dr.item : null);
+      var dropCount = clamp(ji(dr.count, 1), 1, 64);
+      if (shape === 'slab') {
+        if (dropMode === 'none') {
+          addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + b.id + '.json', { type: 'minecraft:block', pools: [], random_sequence: ns + ':blocks/' + b.id });
+        } else {
+          var slabModifier = [];
+          if (dropCount > 1) slabModifier.push({ type: 'minecraft:set_count', count: dropCount });
+          slabModifier.push({ type: 'minecraft:set_count', condition: { type: 'minecraft:match_block', blocks: ns + ':' + b.id, state: { type: 'double' } }, count: dropCount * 2 });
+          slabModifier.push({ type: 'minecraft:explosion_decay' });
+          addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + b.id + '.json', {
+            type: 'minecraft:block',
+            pools: [{
+              entries: [{
+                type: 'minecraft:item',
+                modifier: slabModifier,
+                name: dropItem
+              }],
+              rolls: 1
+            }],
+            random_sequence: ns + ':blocks/' + b.id
+          });
+        }
+      } else if (dropMode === 'none') {
+        addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + b.id + '.json', { type: 'minecraft:block', pools: [], random_sequence: ns + ':blocks/' + b.id });
+      } else {
+        var entry = { type: 'minecraft:item', name: dropItem };
+        if (dropCount > 1) entry.modifier = [{ type: 'minecraft:set_count', count: dropCount }];
+        addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + b.id + '.json', {
+          type: 'minecraft:block',
+          pools: [{ condition: { type: 'minecraft:survives_explosion' }, entries: [entry], rolls: 1 }],
+          random_sequence: ns + ':blocks/' + b.id
+        });
+      }
+
+      if (b.toolType && tags['mineable/' + b.toolType]) tags['mineable/' + b.toolType].push(ns + ':' + b.id);
+      if (b.tier === 'stone') tags.needs_stone_tool.push(ns + ':' + b.id);
+      if (b.tier === 'iron') tags.needs_iron_tool.push(ns + ':' + b.id);
+      if (b.tier === 'diamond') tags.needs_diamond_tool.push(ns + ':' + b.id);
+    });
+
+    // ---------------- container
+    if (container) {
+      var cfid = field(container.id);
+      blockFields.push('    public static Block ' + cfid + ';');
+      blockFields.push('    public static BlockItem ' + cfid + '_ITEM;');
+      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + container.id + '.png', container.texture);
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + container.id + '.json', { variants: { '': { model: ns + ':block/' + container.id } } });
+      addJson('src/main/resources/assets/' + ns + '/models/block/' + container.id + '.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + container.id } });
+      addJson('src/main/resources/assets/' + ns + '/items/' + container.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + container.id } });
+      addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + container.id + '.json', {
+        type: 'minecraft:block',
+        pools: [{ condition: { type: 'minecraft:survives_explosion' }, entries: [{ type: 'minecraft:item', name: ns + ':' + container.id }], rolls: 1 }],
+        random_sequence: ns + ':blocks/' + container.id
+      });
+      var cprops = propsExpr(container.id, { hardness: container.hardness === undefined ? 2.5 : Number(container.hardness), resistance: container.resistance === undefined ? 2.5 : Number(container.resistance), sound: container.sound || 'wood', light: 0, requiresTool: false, extra: [] });
+      blockBody.push('        ' + cfid + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + container.id + '"), new StorageBlock(' + cprops + '));');
+      blockBody.push('        ' + cfid + '_ITEM = registerBlockItem("' + container.id + '", ' + cfid + ');');
+      if (container.guiTexture) {
+        addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + container.id + '.png', container.guiTexture);
+      }
+    }
+
+    // ---------------- redstone block
+    if (redstone) {
+      var rfid = field(redstone.id);
+      blockFields.push('    public static Block ' + rfid + ';');
+      blockFields.push('    public static BlockItem ' + rfid + '_ITEM;');
+      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + redstone.id + '.png', redstone.texture);
+      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + redstone.id + '_powered.png', redstone.texturePowered);
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + redstone.id + '.json', {
+        variants: {
+          'powered=false': { model: ns + ':block/' + redstone.id },
+          'powered=true': { model: ns + ':block/' + redstone.id + '_powered' }
+        }
+      });
+      addJson('src/main/resources/assets/' + ns + '/models/block/' + redstone.id + '.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + redstone.id } });
+      addJson('src/main/resources/assets/' + ns + '/models/block/' + redstone.id + '_powered.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + redstone.id + '_powered' } });
+      addJson('src/main/resources/assets/' + ns + '/items/' + redstone.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + redstone.id } });
+      addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + redstone.id + '.json', {
+        type: 'minecraft:block',
+        pools: [{ condition: { type: 'minecraft:survives_explosion' }, entries: [{ type: 'minecraft:item', name: ns + ':' + redstone.id }], rolls: 1 }],
+        random_sequence: ns + ':blocks/' + redstone.id
+      });
+      var rprops = propsExpr(redstone.id, { hardness: redstone.hardness === undefined ? 3.0 : Number(redstone.hardness), resistance: redstone.resistance === undefined ? 3.0 : Number(redstone.resistance), sound: redstone.sound || 'metal', light: 0, requiresTool: false, extra: [] });
+      blockBody.push('        ' + rfid + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + redstone.id + '"), new RedstonePoweredBlock(' + rprops + '));');
+      blockBody.push('        ' + rfid + '_ITEM = registerBlockItem("' + redstone.id + '", ' + rfid + ');');
+    }
+
+    // ---------------- crop
+    if (crop) {
+      var crfid = field(crop.id);
+      blockFields.push('    public static Block ' + crfid + ';');
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + crop.id + '.json', {
+        variants: { 'age=0': { model: ns + ':block/' + crop.id + '_stage0' }, 'age=1': { model: ns + ':block/' + crop.id + '_stage1' }, 'age=2': { model: ns + ':block/' + crop.id + '_stage2' }, 'age=3': { model: ns + ':block/' + crop.id + '_stage3' } }
+      });
+      for (var s = 0; s < 4; s++) {
+        addJson('src/main/resources/assets/' + ns + '/models/block/' + crop.id + '_stage' + s + '.json', { parent: 'minecraft:block/crop', textures: { crop: ns + ':block/' + crop.id + '_stage' + s } });
+      }
+      addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + crop.id + '.json', {
+        type: 'minecraft:block',
+        modifier: { type: 'minecraft:explosion_decay' },
+        pools: [{
+          entries: [{
+            type: 'minecraft:alternatives',
+            children: [
+              { type: 'minecraft:item', condition: { type: 'minecraft:match_block', blocks: ns + ':' + crop.id, state: { age: '3' } }, name: crop.product },
+              { type: 'minecraft:item', name: ns + ':' + seedsId }
+            ]
+          }],
+          rolls: 1
+        }],
+        random_sequence: ns + ':blocks/' + crop.id
+      });
+      var crprops = propsExpr(crop.id, { hardness: crop.hardness === undefined ? 0 : Number(crop.hardness), resistance: 0, sound: 'crop', light: 0, requiresTool: false, extra: ['noCollision()', 'randomTicks()'] });
+      blockBody.push('        ' + crfid + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + crop.id + '"), new ModCropBlock(' + crprops + '));');
+      tags.crops = [ns + ':' + crop.id];
+    }
+
+    // ---------------- altar
+    if (altar) {
+      var afid = field(altar.id);
+      blockFields.push('    public static Block ' + afid + ';');
+      blockFields.push('    public static BlockItem ' + afid + '_ITEM;');
+      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + altar.id + '.png', altar.texture);
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + altar.id + '.json', { variants: { '': { model: ns + ':block/' + altar.id } } });
+      addJson('src/main/resources/assets/' + ns + '/models/block/' + altar.id + '.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + altar.id } });
+      addJson('src/main/resources/assets/' + ns + '/items/' + altar.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + altar.id } });
+      addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + altar.id + '.json', {
+        type: 'minecraft:block',
+        pools: [{ condition: { type: 'minecraft:survives_explosion' }, entries: [{ type: 'minecraft:item', name: ns + ':' + altar.id }], rolls: 1 }],
+        random_sequence: ns + ':blocks/' + altar.id
+      });
+      var aprops = propsExpr(altar.id, { hardness: altar.hardness === undefined ? 3.5 : Number(altar.hardness), resistance: altar.resistance === undefined ? 3.5 : Number(altar.resistance), sound: altar.sound || 'stone', light: 0, requiresTool: false, extra: [] });
+      var altarArgs = aprops + ', BuiltInRegistries.BLOCK.getValue(Identifier.parse("' + altar.requiredBlock + '")), MobEffects.' + MOB_EFFECTS[altar.effect] + ', ' + Math.max(1, Math.round(Number(altar.duration || 10) * 20)) + ', ' + clamp(ji(altar.amplifier, 0), 0, 4) + ', ParticleTypes.' + ALTAR_PARTICLES[altar.particle] + ', SoundEvents.' + ALTAR_SOUNDS[altar.activationSound];
+      blockBody.push('        ' + afid + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + altar.id + '"), new AltarBlock(' + altarArgs + '));');
+      blockBody.push('        ' + afid + '_ITEM = registerBlockItem("' + altar.id + '", ' + afid + ');');
+    }
+
+    // ---------------- tags (data/minecraft/tags/block/...)
+    Object.keys(tags).forEach(function (key) {
+      var arr = tags[key];
+      if (arr && arr.length) {
+        addJson('src/main/resources/data/minecraft/tags/block/' + key + '.json', { values: arr });
+      }
+    });
+    if (crop) {
+      addJson('src/main/resources/data/minecraft/tags/block/crops.json', { values: [ns + ':' + crop.id] });
+      addJson('src/main/resources/data/minecraft/tags/block/maintains_farmland.json', { values: [ns + ':' + crop.id] });
+    }
+
+    // ---------------- recipes
+    recipes.forEach(function (r) {
+      var obj;
+      if (r.type === 'crafting_shaped') {
+        obj = { type: 'minecraft:crafting_shaped' };
+        if (r.category) obj.category = r.category;
+        if (r.group) obj.group = r.group;
+        obj.key = {};
+        Object.keys(r.key || {}).forEach(function (k) { obj.key[k] = r.key[k]; });
+        obj.pattern = r.pattern;
+        obj.result = { id: r.result.id };
+        if (ji(r.result.count, 1) > 1) obj.result.count = clamp(ji(r.result.count, 1), 1, 64);
+      } else if (r.type === 'crafting_shapeless') {
+        obj = { type: 'minecraft:crafting_shapeless' };
+        if (r.category) obj.category = r.category;
+        if (r.group) obj.group = r.group;
+        obj.ingredients = r.ingredients;
+        obj.result = { id: r.result.id };
+        if (ji(r.result.count, 1) > 1) obj.result.count = clamp(ji(r.result.count, 1), 1, 64);
+      } else if (r.type === 'smelting' || r.type === 'blasting' || r.type === 'smoking') {
+        obj = { type: 'minecraft:' + r.type };
+        if (r.category) obj.category = r.category;
+        obj.cookingtime = clamp(ji(r.cookingtime, r.type === 'smelting' ? 200 : 100), 1, 24000);
+        obj.experience = Math.max(0, Number(r.experience === undefined ? 0.1 : r.experience));
+        if (r.group) obj.group = r.group;
+        obj.ingredient = r.ingredient;
+        obj.result = { id: r.result.id };
+        if (ji(r.result.count, 1) > 1) obj.result.count = clamp(ji(r.result.count, 1), 1, 64);
+      } else if (r.type === 'stonecutting') {
+        obj = { type: 'minecraft:stonecutting' };
+        if (r.group) obj.group = r.group;
+        obj.ingredient = r.ingredient;
+        obj.result = { id: r.result.id };
+        if (ji(r.result.count, 1) > 1) obj.result.count = clamp(ji(r.result.count, 1), 1, 64);
+      }
+      if (obj) addJson('src/main/resources/data/' + ns + '/recipe/' + r.id + '.json', obj);
+    });
+
+    // ---------------- entities / mobs
+    var mobEntityMeta = [];
+    mobs.forEach(function (m) {
+      var M = pascal(m.id) + 'Mob';
+      var R = pascal(m.id) + 'Renderer';
+      var isCube = m.model === 'cube';
+      var hostile = m.behavior === 'hostile';
+      mobEntityMeta.push({ cfg: m, M: M, R: R, isCube: isCube, hostile: hostile });
+      addBytes('src/main/resources/assets/' + ns + '/textures/entity/' + m.id + '.png', m.texture);
+      lang['entity.' + ns + '.' + m.id] = m.name;
+      if (m.spawnEgg) {
+        var eggId = m.id + '_spawn_egg';
+        lang['item.' + ns + '.' + eggId] = m.name + ' Spawn Egg';
+        addJson('src/main/resources/assets/' + ns + '/items/' + eggId + '.json', { model: { type: 'minecraft:model', model: ns + ':item/' + eggId } });
+        addJson('src/main/resources/assets/' + ns + '/models/item/' + eggId + '.json', { parent: 'minecraft:item/generated', textures: { layer0: ns + ':entity/' + m.id } });
+      }
+    });
+
+    // ---------------- custom model overrides
+    customModels.forEach(function (cm) {
+      add('src/main/resources/assets/' + ns + '/' + cm.target + '.json', String(cm.json).trim() + '\n');
+    });
+
+    // ---------------- lang files
+    addJson('src/main/resources/assets/' + ns + '/lang/en_us.json', lang);
+    addJson('src/main/resources/assets/' + ns + '/lang/zh_cn.json', lang);
+
+    // ---------------- ModClass.java
+    var initCalls = [];
+    if (blocks.length || container || redstone || crop || altar) initCalls.push('        ModBlocks.register();');
+    if (items.length || crop || hasContent) initCalls.push('        ModItems.register();');
+    if (container) initCalls.push('        ModBlockEntities.register();\n        ModMenus.register();');
+    if (mobs.length) initCalls.push('        ModEntities.register();');
+    if (hasContent) initCalls.push('        ModItems.registerCreativeTab();');
+    add('src/main/java/' + pkgPath + '/' + className + '.java',
+      'package ' + pkg + ';\n\n' +
+      'import net.fabricmc.api.ModInitializer;\n' +
+      'import org.slf4j.Logger;\n' +
+      'import org.slf4j.LoggerFactory;\n\n' +
+      'public class ' + className + ' implements ModInitializer {\n' +
+      '    public static final String MOD_ID = "' + ns + '";\n' +
+      '    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);\n\n' +
+      '    @Override\n' +
+      '    public void onInitialize() {\n' +
+      initCalls.join('\n') + (initCalls.length ? '\n' : '') +
+      '        LOGGER.info("' + ns + ' initialized");\n' +
+      '    }\n' +
+      '}\n');
+
+    // ---------------- ModItems.java
+    if (hasContent) {
+      var firstIcon = tabRefs.length ? tabRefs[0] : null;
+      var displayLines = tabRefs.map(function (ref) { return '                    output.accept(' + ref + ');'; }).join('\n');
+      add('src/main/java/' + pkgPath + '/ModItems.java',
+        'package ' + pkg + ';\n\n' +
+        'import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;\n' +
+        'import net.minecraft.core.Registry;\n' +
+        'import net.minecraft.core.registries.BuiltInRegistries;\n' +
+        'import net.minecraft.core.registries.Registries;\n' +
+        'import net.minecraft.network.chat.Component;\n' +
+        'import net.minecraft.resources.Identifier;\n' +
+        'import net.minecraft.resources.ResourceKey;\n' +
+        'import net.minecraft.world.effect.MobEffectInstance;\n' +
+        'import net.minecraft.world.effect.MobEffects;\n' +
+        'import net.minecraft.world.food.FoodProperties;\n' +
+        'import net.minecraft.world.item.BlockItem;\n' +
+        'import net.minecraft.world.item.CreativeModeTab;\n' +
+        'import net.minecraft.world.item.Item;\n' +
+        'import net.minecraft.world.item.ItemStack;\n' +
+        'import net.minecraft.world.item.ItemUseAnimation;\n' +
+        'import net.minecraft.world.item.Items;\n' +
+        'import net.minecraft.world.item.Rarity;\n' +
+        'import net.minecraft.world.item.ToolMaterial;\n' +
+        'import net.minecraft.world.item.component.Consumables;\n' +
+        'import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;\n' +
+        'import net.minecraft.world.item.equipment.ArmorMaterials;\n' +
+        'import net.minecraft.world.item.equipment.ArmorType;\n' +
+        'import net.minecraft.world.level.block.Block;\n\n' +
+        'public class ModItems {\n' +
+        '    public static CreativeModeTab TAB;\n' +
+        itemFields.join('\n') + (itemFields.length ? '\n' : '') + '\n' +
+        '    public static void register() {\n' +
+        '        Item.Properties props;\n' +
+        itemBody.join('\n') + (itemBody.length ? '\n' : '') +
+        '    }\n\n' +
+        '    public static void registerCreativeTab() {\n' +
+        '        TAB = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "tab")),\n' +
+        '                FabricCreativeModeTab.builder()\n' +
+        '                        .title(Component.translatable("itemGroup.' + ns + '.tab"))\n' +
+        '                        .icon(() -> new ItemStack(' + (firstIcon || 'Items.STONE') + '))\n' +
+        '                        .displayItems((params, output) -> {\n' +
+        displayLines + '\n' +
+        '                        })\n' +
+        '                        .build());\n' +
+        '    }\n\n' +
+        '    private static ResourceKey<Item> key(String name) {\n' +
+        '        return ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, name));\n' +
+        '    }\n\n' +
+        '    private static Item.Properties props(String name) {\n' +
+        '        return new Item.Properties().setId(key(name));\n' +
+        '    }\n\n' +
+        '    private static Item register(String name, Item.Properties props) {\n' +
+        '        return Registry.register(BuiltInRegistries.ITEM, key(name), new Item(props));\n' +
+        '    }\n' +
+        (crop ?
+          '\n    private static BlockItem registerSeeds(String name, Block block) {\n' +
+          '        ResourceKey<Item> key = key(name);\n' +
+          '        BlockItem item = new BlockItem(block, new Item.Properties().setId(key).useItemDescriptionPrefix());\n' +
+          '        item.registerBlocks(Item.BY_BLOCK, item);\n' +
+          '        return Registry.register(BuiltInRegistries.ITEM, key, item);\n' +
+          '    }\n' : '') +
+        '}\n');
+    }
+
+    // ---------------- ModBlocks.java
+    if (blocks.length || container || redstone || crop || altar) {
+      var bimports = [
+        'import net.minecraft.core.Registry;',
+        'import net.minecraft.core.registries.BuiltInRegistries;',
+        'import net.minecraft.core.registries.Registries;',
+        'import net.minecraft.core.particles.ParticleTypes;',
+        'import net.minecraft.resources.Identifier;',
+        'import net.minecraft.resources.ResourceKey;',
+        'import net.minecraft.sounds.SoundEvents;',
+        'import net.minecraft.world.effect.MobEffects;',
+        'import net.minecraft.world.item.BlockItem;',
+        'import net.minecraft.world.item.Item;',
+        'import net.minecraft.world.level.block.Block;',
+        'import net.minecraft.world.level.block.Blocks;',
+        'import net.minecraft.world.level.block.SlabBlock;',
+        'import net.minecraft.world.level.block.sounds.BlockSoundSets;',
+        'import net.minecraft.world.level.block.state.BlockBehaviour;'
+      ];
+      add('src/main/java/' + pkgPath + '/ModBlocks.java',
+        'package ' + pkg + ';\n\n' +
+        bimports.join('\n') + '\n\n' +
+        'public class ModBlocks {\n' +
+        blockFields.join('\n') + (blockFields.length ? '\n' : '') + '\n' +
+        '    public static void register() {\n' +
+        blockBody.join('\n') + (blockBody.length ? '\n' : '') +
+        '    }\n\n' +
+        '    private static ResourceKey<Block> blockKey(String name) {\n' +
+        '        return ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, name));\n' +
+        '    }\n\n' +
+        '    private static ResourceKey<Item> itemKey(String name) {\n' +
+        '        return ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, name));\n' +
+        '    }\n\n' +
+        '    private static BlockItem registerBlockItem(String name, Block block) {\n' +
+        '        ResourceKey<Item> key = itemKey(name);\n' +
+        '        BlockItem item = new BlockItem(block, new Item.Properties().setId(key).useBlockDescriptionPrefix());\n' +
+        '        item.registerBlocks(Item.BY_BLOCK, item);\n' +
+        '        return Registry.register(BuiltInRegistries.ITEM, key, item);\n' +
+        '    }\n' +
+        '}\n');
+    }
+
+    // ---------------- ModStairsBlock.java
+    if (blocks.some(function (b) { return (b.shape || 'cube_all') === 'stairs'; })) {
+      add('src/main/java/' + pkgPath + '/ModStairsBlock.java',
+        'package ' + pkg + ';\n\n' +
+        'import net.minecraft.world.level.block.StairBlock;\n' +
+        'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
+        'import net.minecraft.world.level.block.state.BlockState;\n\n' +
+        'public class ModStairsBlock extends StairBlock {\n' +
+        '    private final float explosionResistance;\n\n' +
+        '    public ModStairsBlock(BlockState baseState, BlockBehaviour.Properties properties, float explosionResistance) {\n' +
+        '        super(baseState, properties);\n' +
+        '        this.explosionResistance = explosionResistance;\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public float getExplosionResistance() {\n' +
+        '        return this.explosionResistance;\n' +
+        '    }\n' +
+        '}\n');
+    }
+
+    // ---------------- RedstonePoweredBlock.java
+    if (redstone) {
+      add('src/main/java/' + pkgPath + '/RedstonePoweredBlock.java',
+        'package ' + pkg + ';\n\n' +
+        'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.world.level.Level;\n' +
+        'import net.minecraft.world.level.block.Block;\n' +
+        'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
+        'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.level.block.state.StateDefinition;\n' +
+        'import net.minecraft.world.level.block.state.properties.BlockStateProperties;\n' +
+        'import net.minecraft.world.level.block.state.properties.BooleanProperty;\n' +
+        'import net.minecraft.world.level.redstone.Orientation;\n\n' +
+        'public class RedstonePoweredBlock extends Block {\n' +
+        '    public static final BooleanProperty POWERED = BlockStateProperties.POWERED;\n\n' +
+        '    public RedstonePoweredBlock(BlockBehaviour.Properties properties) {\n' +
+        '        super(properties);\n' +
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(POWERED, Boolean.FALSE));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
+        '        builder.add(POWERED);\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, Orientation orientation, boolean movedByPiston) {\n' +
+        '        if (!level.isClientSide()) {\n' +
+        '            boolean powered = level.hasNeighborSignal(pos);\n' +
+        '            if (powered != state.getValue(POWERED)) {\n' +
+        '                level.setBlock(pos, state.setValue(POWERED, powered), 3);\n' +
+        '            }\n' +
+        '        }\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {\n' +
+        '        if (!level.isClientSide() && !oldState.is(state.getBlock())) {\n' +
+        '            boolean powered = level.hasNeighborSignal(pos);\n' +
+        '            if (powered != state.getValue(POWERED)) {\n' +
+        '                level.setBlock(pos, state.setValue(POWERED, powered), 3);\n' +
+        '            }\n' +
+        '        }\n' +
+        '    }\n' +
+        '}\n');
+    }
+
+    // ---------------- AltarBlock.java
+    if (altar) {
+      add('src/main/java/' + pkgPath + '/AltarBlock.java',
+        'package ' + pkg + ';\n\n' +
+        'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.core.Holder;\n' +
+        'import net.minecraft.core.particles.ParticleOptions;\n' +
+        'import net.minecraft.server.level.ServerLevel;\n' +
+        'import net.minecraft.sounds.SoundEvent;\n' +
+        'import net.minecraft.sounds.SoundSource;\n' +
+        'import net.minecraft.world.InteractionResult;\n' +
+        'import net.minecraft.world.effect.MobEffect;\n' +
+        'import net.minecraft.world.effect.MobEffectInstance;\n' +
+        'import net.minecraft.world.entity.player.Player;\n' +
+        'import net.minecraft.world.level.Level;\n' +
+        'import net.minecraft.world.level.block.Block;\n' +
+        'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
+        'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.phys.BlockHitResult;\n\n' +
+        'public class AltarBlock extends Block {\n' +
+        '    private final Block requiredBlock;\n' +
+        '    private final Holder<MobEffect> effect;\n' +
+        '    private final int duration;\n' +
+        '    private final int amplifier;\n' +
+        '    private final ParticleOptions particle;\n' +
+        '    private final SoundEvent activationSound;\n\n' +
+        '    public AltarBlock(BlockBehaviour.Properties properties, Block requiredBlock, Holder<MobEffect> effect, int duration, int amplifier, ParticleOptions particle, SoundEvent activationSound) {\n' +
+        '        super(properties);\n' +
+        '        this.requiredBlock = requiredBlock;\n' +
+        '        this.effect = effect;\n' +
+        '        this.duration = duration;\n' +
+        '        this.amplifier = amplifier;\n' +
+        '        this.particle = particle;\n' +
+        '        this.activationSound = activationSound;\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {\n' +
+        '        if (!this.hasStructure(level, pos)) {\n' +
+        '            return InteractionResult.PASS;\n' +
+        '        }\n' +
+        '        if (level instanceof ServerLevel serverLevel) {\n' +
+        '            serverLevel.sendParticles(this.particle, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, 24, 0.35, 0.35, 0.35, 0.05);\n' +
+        '            serverLevel.playSound(null, pos, this.activationSound, SoundSource.BLOCKS, 1.0F, 1.0F);\n' +
+        '            player.addEffect(new MobEffectInstance(this.effect, this.duration, this.amplifier));\n' +
+        '        }\n' +
+        '        return InteractionResult.SUCCESS;\n' +
+        '    }\n\n' +
+        '    private boolean hasStructure(Level level, BlockPos pos) {\n' +
+        '        for (int dx = -1; dx <= 1; dx++) {\n' +
+        '            for (int dz = -1; dz <= 1; dz++) {\n' +
+        '                if (dx == 0 && dz == 0) {\n' +
+        '                    continue;\n' +
+        '                }\n' +
+        '                if (!level.getBlockState(pos.offset(dx, 0, dz)).is(this.requiredBlock)) {\n' +
+        '                    return false;\n' +
+        '                }\n' +
+        '            }\n' +
+        '        }\n' +
+        '        return true;\n' +
+        '    }\n' +
+        '}\n');
+    }
+
+    // ---------------- ModCropBlock.java
+    if (crop) {
+      add('src/main/java/' + pkgPath + '/ModCropBlock.java',
+        'package ' + pkg + ';\n\n' +
+        'import net.minecraft.world.level.ItemLike;\n' +
+        'import net.minecraft.world.level.block.Block;\n' +
+        'import net.minecraft.world.level.block.CropBlock;\n' +
+        'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
+        'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.level.block.state.StateDefinition;\n' +
+        'import net.minecraft.world.level.block.state.properties.IntegerProperty;\n\n' +
+        'public class ModCropBlock extends CropBlock {\n' +
+        '    public static final IntegerProperty AGE = IntegerProperty.create("age", 0, 3);\n\n' +
+        '    public ModCropBlock(BlockBehaviour.Properties properties) {\n' +
+        '        super(properties);\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected IntegerProperty getAgeProperty() {\n' +
+        '        return AGE;\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public int getMaxAge() {\n' +
+        '        return 3;\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
+        '        builder.add(AGE);\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected ItemLike getBaseSeedId() {\n' +
+        '        return ModItems.' + seedsField + ';\n' +
+        '    }\n' +
+        '}\n');
+    }
+
+    // ---------------- container java files
+    if (container) {
+      add('src/main/java/' + pkgPath + '/StorageBlock.java',
+        'package ' + pkg + ';\n\n' +
+        'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.world.InteractionResult;\n' +
+        'import net.minecraft.world.entity.player.Player;\n' +
+        'import net.minecraft.world.level.Level;\n' +
+        'import net.minecraft.world.level.block.BaseEntityBlock;\n' +
+        'import net.minecraft.world.level.block.entity.BlockEntity;\n' +
+        'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
+        'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.phys.BlockHitResult;\n\n' +
+        'public class StorageBlock extends BaseEntityBlock {\n' +
+        '    public StorageBlock(BlockBehaviour.Properties properties) {\n' +
+        '        super(properties);\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {\n' +
+        '        return new StorageBlockEntity(pos, state);\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {\n' +
+        '        if (!level.isClientSide()) {\n' +
+        '            BlockEntity blockEntity = level.getBlockEntity(pos);\n' +
+        '            if (blockEntity instanceof StorageBlockEntity storage) {\n' +
+        '                player.openMenu(storage);\n' +
+        '            }\n' +
+        '        }\n' +
+        '        return InteractionResult.SUCCESS;\n' +
+        '    }\n' +
+        '}\n');
+
+      add('src/main/java/' + pkgPath + '/StorageBlockEntity.java',
+        'package ' + pkg + ';\n\n' +
+        'import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;\n' +
+        'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.network.chat.Component;\n' +
+        'import net.minecraft.server.level.ServerPlayer;\n' +
+        'import net.minecraft.util.Unit;\n' +
+        'import net.minecraft.world.Container;\n' +
+        'import net.minecraft.world.SimpleContainer;\n' +
+        'import net.minecraft.world.entity.player.Inventory;\n' +
+        'import net.minecraft.world.entity.player.Player;\n' +
+        'import net.minecraft.world.inventory.AbstractContainerMenu;\n' +
+        'import net.minecraft.world.inventory.ContainerLevelAccess;\n' +
+        'import net.minecraft.world.item.ItemStack;\n' +
+        'import net.minecraft.world.level.block.entity.BlockEntity;\n' +
+        'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.level.storage.ValueInput;\n' +
+        'import net.minecraft.world.level.storage.ValueOutput;\n\n' +
+        'public class StorageBlockEntity extends BlockEntity implements Container, ExtendedMenuProvider<Unit> {\n' +
+        '    private final SimpleContainer items = new SimpleContainer(9);\n\n' +
+        '    public StorageBlockEntity(BlockPos pos, BlockState state) {\n' +
+        '        super(ModBlockEntities.STORAGE, pos, state);\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void loadAdditional(ValueInput input) {\n' +
+        '        super.loadAdditional(input);\n' +
+        '        this.items.fromItemList(input.listOrEmpty("Items", ItemStack.CODEC));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void saveAdditional(ValueOutput output) {\n' +
+        '        super.saveAdditional(output);\n' +
+        '        this.items.storeAsItemList(output.list("Items", ItemStack.CODEC));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public int getContainerSize() {\n' +
+        '        return this.items.getContainerSize();\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public boolean isEmpty() {\n' +
+        '        return this.items.isEmpty();\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public ItemStack getItem(int slot) {\n' +
+        '        return this.items.getItem(slot);\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public ItemStack removeItem(int slot, int amount) {\n' +
+        '        return this.items.removeItem(slot, amount);\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public ItemStack removeItemNoUpdate(int slot) {\n' +
+        '        return this.items.removeItemNoUpdate(slot);\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public void setItem(int slot, ItemStack stack) {\n' +
+        '        this.items.setItem(slot, stack);\n' +
+        '        this.setChanged();\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public boolean stillValid(Player player) {\n' +
+        '        return Container.stillValidBlockEntity(this, player);\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public void clearContent() {\n' +
+        '        this.items.clearContent();\n' +
+        '        this.setChanged();\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public Component getDisplayName() {\n' +
+        '        return Component.translatable("container.' + ns + '.' + container.id + '");\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public AbstractContainerMenu createMenu(int syncId, Inventory inventory, Player player) {\n' +
+        '        return new StorageMenu(syncId, inventory, this, ContainerLevelAccess.create(this.level, this.getBlockPos()));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public Unit getScreenOpeningData(ServerPlayer player) {\n' +
+        '        return Unit.INSTANCE;\n' +
+        '    }\n' +
+        '}\n');
+
+      add('src/main/java/' + pkgPath + '/StorageMenu.java',
+        'package ' + pkg + ';\n\n' +
+        'import net.minecraft.world.Container;\n' +
+        'import net.minecraft.world.SimpleContainer;\n' +
+        'import net.minecraft.world.entity.player.Inventory;\n' +
+        'import net.minecraft.world.entity.player.Player;\n' +
+        'import net.minecraft.world.inventory.AbstractContainerMenu;\n' +
+        'import net.minecraft.world.inventory.ContainerLevelAccess;\n' +
+        'import net.minecraft.world.inventory.Slot;\n' +
+        'import net.minecraft.world.item.ItemStack;\n\n' +
+        'public class StorageMenu extends AbstractContainerMenu {\n' +
+        '    private final Container container;\n' +
+        '    private final ContainerLevelAccess access;\n\n' +
+        '    public StorageMenu(int syncId, Inventory inventory) {\n' +
+        '        this(syncId, inventory, new SimpleContainer(9), ContainerLevelAccess.NULL);\n' +
+        '    }\n\n' +
+        '    public StorageMenu(int syncId, Inventory inventory, Container container, ContainerLevelAccess access) {\n' +
+        '        super(ModMenus.STORAGE, syncId);\n' +
+        '        this.container = container;\n' +
+        '        this.access = access;\n' +
+        '        checkContainerSize(container, 9);\n' +
+        '        for (int i = 0; i < 9; i++) {\n' +
+        '            this.addSlot(new Slot(container, i, 62 + (i % 3) * 18, 17 + (i / 3) * 18, Slot.Section.CONTAINER));\n' +
+        '        }\n' +
+        '        this.addStandardInventorySlots(inventory, 8, 84);\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public boolean stillValid(Player player) {\n' +
+        '        return stillValid(this.access, player, ModBlocks.' + cfid + ');\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public ItemStack quickMoveStack(Player player, int index) {\n' +
+        '        ItemStack result = ItemStack.EMPTY;\n' +
+        '        Slot slot = this.slots.get(index);\n' +
+        '        if (slot.hasItem()) {\n' +
+        '            ItemStack stack = slot.getItem();\n' +
+        '            result = stack.copy();\n' +
+        '            if (index < 9) {\n' +
+        '                if (!this.moveItemStackTo(stack, 9, 45, true)) {\n' +
+        '                    return ItemStack.EMPTY;\n' +
+        '                }\n' +
+        '            } else if (!this.moveItemStackTo(stack, 0, 9, false)) {\n' +
+        '                return ItemStack.EMPTY;\n' +
+        '            }\n' +
+        '            if (stack.isEmpty()) {\n' +
+        '                slot.setByPlayer(ItemStack.EMPTY);\n' +
+        '            } else {\n' +
+        '                slot.setChanged();\n' +
+        '            }\n' +
+        '            if (stack.getCount() == result.getCount()) {\n' +
+        '                return ItemStack.EMPTY;\n' +
+        '            }\n' +
+        '            slot.onTake(player, stack);\n' +
+        '        }\n' +
+        '        return result;\n' +
+        '    }\n' +
+        '}\n');
+
+      add('src/main/java/' + pkgPath + '/ModBlockEntities.java',
+        'package ' + pkg + ';\n\n' +
+        'import java.util.Set;\n' +
+        'import net.minecraft.core.Registry;\n' +
+        'import net.minecraft.core.registries.BuiltInRegistries;\n' +
+        'import net.minecraft.core.registries.Registries;\n' +
+        'import net.minecraft.resources.Identifier;\n' +
+        'import net.minecraft.resources.ResourceKey;\n' +
+        'import net.minecraft.world.level.block.entity.BlockEntityType;\n\n' +
+        'public class ModBlockEntities {\n' +
+        '    public static BlockEntityType<StorageBlockEntity> STORAGE;\n\n' +
+        '    public static void register() {\n' +
+        '        STORAGE = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, ResourceKey.create(Registries.BLOCK_ENTITY_TYPE, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + container.id + '")), new BlockEntityType<>(StorageBlockEntity::new, Set.of(ModBlocks.' + cfid + ')));\n' +
+        '    }\n' +
+        '}\n');
+
+      add('src/main/java/' + pkgPath + '/ModMenus.java',
+        'package ' + pkg + ';\n\n' +
+        'import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;\n' +
+        'import net.minecraft.core.Registry;\n' +
+        'import net.minecraft.core.registries.BuiltInRegistries;\n' +
+        'import net.minecraft.core.registries.Registries;\n' +
+        'import net.minecraft.resources.Identifier;\n' +
+        'import net.minecraft.resources.ResourceKey;\n' +
+        'import net.minecraft.util.Unit;\n' +
+        'import net.minecraft.world.inventory.MenuType;\n\n' +
+        'public class ModMenus {\n' +
+        '    public static MenuType<StorageMenu> STORAGE;\n\n' +
+        '    public static void register() {\n' +
+        '        STORAGE = Registry.register(BuiltInRegistries.MENU, ResourceKey.create(Registries.MENU, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + container.id + '")), new ExtendedMenuType<StorageMenu, Unit>((syncId, inventory, data) -> new StorageMenu(syncId, inventory), Unit.STREAM_CODEC));\n' +
+        '    }\n' +
+        '}\n');
+    }
+
+    // ---------------- ModEntities.java + mob classes
+    if (mobs.length) {
+      var eFields = [];
+      var eBody = [];
+      var entityImports = [];
+      var entityClassMap = {};
+      mobEntityMeta.forEach(function (meta) {
+        var m = meta.cfg;
+        var MOB = field(m.id);
+        var hostile = meta.hostile;
+        var isCube = meta.isCube;
+        var natural = !!(m.naturalSpawn && m.naturalSpawn.enabled);
+        var cat = SPAWN_CATEGORIES[m.behavior] || 'CREATURE';
+        entityImports.push('import ' + pkg + '.entity.' + meta.M + ';');
+        entityClassMap[meta.M] = true;
+        eFields.push('    public static EntityType<' + meta.M + '> ' + MOB + ';');
+        if (m.spawnEgg) eFields.push('    public static Item ' + MOB + '_SPAWN_EGG;');
+        var sizedW = isCube ? '1.0F' : '0.6F';
+        var sizedH = isCube ? '1.0F' : '1.95F';
+        var builder = 'EntityType.Builder.<' + meta.M + '>of(' + meta.M + '::new, MobCategory.' + cat + ').sized(' + sizedW + ', ' + sizedH + ').clientTrackingRange(8).noLootTable()' + (hostile ? '.notInPeaceful()' : '');
+        eBody.push('        ResourceKey<EntityType<?>> ' + m.id + 'Key = ResourceKey.create(Registries.ENTITY_TYPE, id("' + m.id + '"));');
+        eBody.push('        ' + MOB + ' = Registry.register(BuiltInRegistries.ENTITY_TYPE, ' + m.id + 'Key, ' + builder + '.build(' + m.id + 'Key));');
+        eBody.push('        FabricDefaultAttributeRegistry.register(' + MOB + ', ' + meta.M + '.createAttributes());');
+        if (m.spawnEgg) {
+          eBody.push('        ResourceKey<Item> ' + m.id + 'EggKey = ResourceKey.create(Registries.ITEM, id("' + m.id + '_spawn_egg"));');
+          eBody.push('        ' + MOB + '_SPAWN_EGG = Registry.register(BuiltInRegistries.ITEM, ' + m.id + 'EggKey, new SpawnEggItem(new Item.Properties().setId(' + m.id + 'EggKey).spawns(' + MOB + ')));');
+        }
+        if (natural) {
+          var nsCfg = m.naturalSpawn;
+          var pred = hostile ? 'Monster.checkMonsterSpawnRules' : 'Mob.checkMobSpawnRules';
+          eBody.push('        SpawnPlacements.register(' + MOB + ', SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (type, levelAccessor, reason, pos, random) -> ' + pred + '(type, levelAccessor, reason, pos, random));');
+          eBody.push('        BiomeModifications.addSpawn(BiomeSelectors.foundInOverworld(), MobCategory.' + cat + ', ' + MOB + ', ' + clamp(ji(nsCfg.weight, 10), 1, 1000) + ', ' + clamp(ji(nsCfg.minGroup, 1), 1, 20) + ', ' + clamp(ji(nsCfg.maxGroup, 2), 1, 20) + ');');
+        }
+
+        // ---- mob class
+        var M = meta.M;
+        var drops = (m.drops || []).map(function (d) {
+          var min = clamp(ji(d.min, 1), 1, 64);
+          var max = Math.max(min, clamp(ji(d.max, min), 1, 64));
+          var cnt = min === max ? String(min) : 'Mth.nextInt(this.getRandom(), ' + min + ', ' + max + ')';
+          return '        this.spawnAtLocation(level, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse("' + d.item + '")), ' + cnt + '));';
+        }).join('\n');
+        var dropMethod =
+          '    @Override\n' +
+          '    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {\n' +
+          '        super.dropCustomDeathLoot(level, source, recentlyHit);\n' +
+          (drops ? drops + '\n' : '') +
+          '    }\n\n' +
+          '    @Override\n' +
+          '    protected int getBaseExperienceReward(ServerLevel level) {\n' +
+          '        return ' + clamp(ji(m.xp, 0), 0, 1000) + ';\n' +
+          '    }\n';
+
+        if (isCube) {
+          var csize = clamp(ji(m.size, 2), 1, 8);
+          var cHealth = Math.max(1, Number(m.health === undefined ? 8 : m.health));
+          var cDamage = Math.max(0, Number(m.damage === undefined ? 2 : m.damage));
+          var cSpeed = Math.max(0, Number(m.speed === undefined ? 0.25 : m.speed));
+          var cGoals = hostile ?
+            '    @Override\n    protected void addBehaviourGoals() {\n        this.goalSelector.addGoal(2, new AbstractCubeMob.CubeMobAttackGoal(this));\n    }\n\n' +
+            '    @Override\n    protected void addTargetingGoals() {\n        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));\n    }\n\n' :
+            '    @Override\n    protected void addBehaviourGoals() {\n    }\n\n' +
+            '    @Override\n    protected void addTargetingGoals() {\n    }\n\n';
+          var cPassiveOverride = hostile ? '' :
+            '    @Override\n    protected boolean canDealDamage() {\n        return false;\n    }\n\n';
+          add('src/main/java/' + pkgPath + '/entity/' + M + '.java',
+            'package ' + pkg + '.entity;\n\n' +
+            'import net.minecraft.core.particles.ParticleOptions;\n' +
+            'import net.minecraft.core.particles.ParticleTypes;\n' +
+            'import net.minecraft.core.registries.BuiltInRegistries;\n' +
+            'import net.minecraft.resources.Identifier;\n' +
+            'import net.minecraft.server.level.ServerLevel;\n' +
+            'import net.minecraft.sounds.SoundEvent;\n' +
+            'import net.minecraft.sounds.SoundEvents;\n' +
+            'import net.minecraft.util.Mth;\n' +
+            'import net.minecraft.world.DifficultyInstance;\n' +
+            'import net.minecraft.world.damagesource.DamageSource;\n' +
+            'import net.minecraft.world.entity.EntitySpawnReason;\n' +
+            'import net.minecraft.world.entity.EntityType;\n' +
+            'import net.minecraft.world.entity.Mob;\n' +
+            'import net.minecraft.world.entity.SpawnGroupData;\n' +
+            'import net.minecraft.world.entity.ai.attributes.AttributeSupplier;\n' +
+            'import net.minecraft.world.entity.ai.attributes.Attributes;\n' +
+            'import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;\n' +
+            'import net.minecraft.world.entity.monster.Enemy;\n' +
+            'import net.minecraft.world.entity.monster.cubemob.AbstractCubeMob;\n' +
+            'import net.minecraft.world.entity.player.Player;\n' +
+            'import net.minecraft.world.item.ItemStack;\n' +
+            'import net.minecraft.world.level.Level;\n' +
+            'import net.minecraft.world.level.ServerLevelAccessor;\n\n' +
+            'public class ' + M + ' extends AbstractCubeMob' + (hostile ? ' implements Enemy' : '') + ' {\n' +
+            '    private static final int SIZE = ' + csize + ';\n\n' +
+            '    public ' + M + '(EntityType<? extends AbstractCubeMob> type, Level level) {\n' +
+            '        super(type, level);\n' +
+            '    }\n\n' +
+            '    public static AttributeSupplier.Builder createAttributes() {\n' +
+            '        return Mob.createMobAttributes()\n' +
+            '                .add(Attributes.MAX_HEALTH, ' + jd(cHealth) + ')\n' +
+            '                .add(Attributes.ATTACK_DAMAGE, ' + jd(cDamage) + ')\n' +
+            '                .add(Attributes.MOVEMENT_SPEED, ' + jd(cSpeed) + ');\n' +
+            '    }\n\n' +
+            cGoals +
+            '    @Override\n' +
+            '    protected void setCubeMobHealth(int size) {\n' +
+            '        var attribute = this.getAttribute(Attributes.MAX_HEALTH);\n' +
+            '        if (attribute != null) {\n' +
+            '            attribute.setBaseValue(' + jd(cHealth) + ');\n' +
+            '        }\n' +
+            '    }\n\n' +
+            '    @Override\n' +
+            '    public void setSize(int size, boolean resetHealth) {\n' +
+            '        super.setSize(size, resetHealth);\n' +
+            '        var speedAttribute = this.getAttribute(Attributes.MOVEMENT_SPEED);\n' +
+            '        if (speedAttribute != null) {\n' +
+            '            speedAttribute.setBaseValue(' + jd(cSpeed) + ');\n' +
+            '        }\n' +
+            '        var damageAttribute = this.getAttribute(Attributes.ATTACK_DAMAGE);\n' +
+            '        if (damageAttribute != null) {\n' +
+            '            damageAttribute.setBaseValue(' + jd(cDamage) + ');\n' +
+            '        }\n' +
+            '    }\n\n' +
+            '    @Override\n' +
+            '    public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, EntitySpawnReason reason, SpawnGroupData spawnGroupData) {\n' +
+            '        SpawnGroupData data = super.finalizeSpawn(level, difficulty, reason, spawnGroupData);\n' +
+            '        this.setSize(SIZE, true);\n' +
+            '        return data;\n' +
+            '    }\n\n' +
+            cPassiveOverride +
+            '    @Override\n' +
+            '    protected ParticleOptions getParticleType() {\n' +
+            '        return ParticleTypes.ITEM_SLIME;\n' +
+            '    }\n\n' +
+            '    @Override\n' +
+            '    protected SoundEvent getJumpSound() {\n' +
+            '        return SoundEvents.SLIME_JUMP;\n' +
+            '    }\n\n' +
+            '    @Override\n' +
+            '    protected SoundEvent getHurtSound(DamageSource source) {\n' +
+            '        return SoundEvents.SLIME_HURT;\n' +
+            '    }\n\n' +
+            '    @Override\n' +
+            '    protected SoundEvent getDeathSound() {\n' +
+            '        return SoundEvents.SLIME_DEATH;\n' +
+            '    }\n\n' +
+            '    @Override\n' +
+            '    protected SoundEvent getSquishSound() {\n' +
+            '        return SoundEvents.SLIME_SQUISH;\n' +
+            '    }\n\n' +
+            '    @Override\n' +
+            '    protected int getSplitCount() {\n' +
+            '        return 0;\n' +
+            '    }\n\n' +
+            dropMethod +
+            '}\n');
+        } else {
+          // humanoid
+          var hHealth = Math.max(1, Number(m.health === undefined ? 20 : m.health));
+          var hDamage = Math.max(0, Number(m.damage === undefined ? 3 : m.damage));
+          var hSpeed = Math.max(0, Number(m.speed === undefined ? 0.25 : m.speed));
+          var hRange = Math.max(1, Number(m.followRange === undefined ? 16 : m.followRange));
+          if (hostile) {
+            var burn = '';
+            if (m.burnsInSunlight) {
+              burn =
+                '    @Override\n' +
+                '    public void aiStep() {\n' +
+                '        super.aiStep();\n' +
+                '        if (!this.level().isClientSide() && this.level() instanceof ServerLevel serverLevel) {\n' +
+                '            if (Boolean.TRUE.equals(serverLevel.environmentAttributes().getValue(EnvironmentAttributes.MONSTERS_BURN, this.position()))\n' +
+                '                    && !this.isInWaterOrRain() && serverLevel.canSeeSky(this.blockPosition())\n' +
+                '                    && serverLevel.isBrightOutside() && !this.isOnFire()) {\n' +
+                '                this.igniteForSeconds(8.0F);\n' +
+                '            }\n' +
+                '        }\n' +
+                '    }\n\n';
+            }
+            add('src/main/java/' + pkgPath + '/entity/' + M + '.java',
+              'package ' + pkg + '.entity;\n\n' +
+              'import net.minecraft.core.registries.BuiltInRegistries;\n' +
+              'import net.minecraft.resources.Identifier;\n' +
+              'import net.minecraft.server.level.ServerLevel;\n' +
+              'import net.minecraft.util.Mth;\n' +
+              'import net.minecraft.world.attribute.EnvironmentAttributes;\n' +
+              'import net.minecraft.world.damagesource.DamageSource;\n' +
+              'import net.minecraft.world.entity.EntityType;\n' +
+              'import net.minecraft.world.entity.ai.attributes.AttributeSupplier;\n' +
+              'import net.minecraft.world.entity.ai.attributes.Attributes;\n' +
+              'import net.minecraft.world.entity.ai.goal.FloatGoal;\n' +
+              'import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;\n' +
+              'import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;\n' +
+              'import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;\n' +
+              'import net.minecraft.world.entity.ai.goal.RandomStrollGoal;\n' +
+              'import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;\n' +
+              'import net.minecraft.world.entity.monster.Monster;\n' +
+              'import net.minecraft.world.entity.player.Player;\n' +
+              'import net.minecraft.world.item.ItemStack;\n' +
+              'import net.minecraft.world.level.Level;\n\n' +
+              'public class ' + M + ' extends Monster {\n' +
+              '    public ' + M + '(EntityType<? extends Monster> type, Level level) {\n' +
+              '        super(type, level);\n' +
+              '    }\n\n' +
+              '    public static AttributeSupplier.Builder createAttributes() {\n' +
+              '        return Monster.createMonsterAttributes()\n' +
+              '                .add(Attributes.MAX_HEALTH, ' + jd(hHealth) + ')\n' +
+              '                .add(Attributes.ATTACK_DAMAGE, ' + jd(hDamage) + ')\n' +
+              '                .add(Attributes.MOVEMENT_SPEED, ' + jd(hSpeed) + ')\n' +
+              '                .add(Attributes.FOLLOW_RANGE, ' + jd(hRange) + ');\n' +
+              '    }\n\n' +
+              '    @Override\n' +
+              '    protected void registerGoals() {\n' +
+              '        this.goalSelector.addGoal(1, new FloatGoal(this));\n' +
+              '        this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.0, true));\n' +
+              '        this.goalSelector.addGoal(5, new RandomStrollGoal(this, 1.0));\n' +
+              '        this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));\n' +
+              '        this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));\n' +
+              '        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));\n' +
+              '    }\n\n' +
+              burn +
+              dropMethod +
+              '}\n');
+          } else {
+            add('src/main/java/' + pkgPath + '/entity/' + M + '.java',
+              'package ' + pkg + '.entity;\n\n' +
+              'import net.minecraft.core.registries.BuiltInRegistries;\n' +
+              'import net.minecraft.resources.Identifier;\n' +
+              'import net.minecraft.server.level.ServerLevel;\n' +
+              'import net.minecraft.util.Mth;\n' +
+              'import net.minecraft.world.damagesource.DamageSource;\n' +
+              'import net.minecraft.world.entity.EntityType;\n' +
+              'import net.minecraft.world.entity.Mob;\n' +
+              'import net.minecraft.world.entity.PathfinderMob;\n' +
+              'import net.minecraft.world.entity.ai.attributes.AttributeSupplier;\n' +
+              'import net.minecraft.world.entity.ai.attributes.Attributes;\n' +
+              'import net.minecraft.world.entity.ai.goal.FloatGoal;\n' +
+              'import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;\n' +
+              'import net.minecraft.world.entity.ai.goal.PanicGoal;\n' +
+              'import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;\n' +
+              'import net.minecraft.world.entity.ai.goal.RandomStrollGoal;\n' +
+              'import net.minecraft.world.entity.player.Player;\n' +
+              'import net.minecraft.world.item.ItemStack;\n' +
+              'import net.minecraft.world.level.Level;\n\n' +
+              'public class ' + M + ' extends PathfinderMob {\n' +
+              '    public ' + M + '(EntityType<? extends PathfinderMob> type, Level level) {\n' +
+              '        super(type, level);\n' +
+              '    }\n\n' +
+              '    public static AttributeSupplier.Builder createAttributes() {\n' +
+              '        return Mob.createMobAttributes()\n' +
+              '                .add(Attributes.MAX_HEALTH, ' + jd(hHealth) + ')\n' +
+              '                .add(Attributes.MOVEMENT_SPEED, ' + jd(hSpeed) + ')\n' +
+              '                .add(Attributes.FOLLOW_RANGE, ' + jd(hRange) + ');\n' +
+              '    }\n\n' +
+              '    @Override\n' +
+              '    protected void registerGoals() {\n' +
+              '        this.goalSelector.addGoal(1, new FloatGoal(this));\n' +
+              '        this.goalSelector.addGoal(2, new PanicGoal(this, 1.25));\n' +
+              '        this.goalSelector.addGoal(3, new RandomStrollGoal(this, 1.0));\n' +
+              '        this.goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8.0F));\n' +
+              '        this.goalSelector.addGoal(5, new RandomLookAroundGoal(this));\n' +
+              '    }\n\n' +
+              dropMethod +
+              '}\n');
+          }
+        }
+      });
+
+      add('src/main/java/' + pkgPath + '/ModEntities.java',
+        'package ' + pkg + ';\n\n' +
+        'import net.fabricmc.fabric.api.biome.v1.BiomeModifications;\n' +
+        'import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;\n' +
+        'import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;\n' +
+        'import net.minecraft.core.Registry;\n' +
+        'import net.minecraft.core.registries.BuiltInRegistries;\n' +
+        'import net.minecraft.core.registries.Registries;\n' +
+        'import net.minecraft.resources.Identifier;\n' +
+        'import net.minecraft.resources.ResourceKey;\n' +
+        'import net.minecraft.world.entity.EntityType;\n' +
+        'import net.minecraft.world.entity.Mob;\n' +
+        'import net.minecraft.world.entity.MobCategory;\n' +
+        'import net.minecraft.world.entity.SpawnPlacementTypes;\n' +
+        'import net.minecraft.world.entity.SpawnPlacements;\n' +
+        'import net.minecraft.world.entity.monster.Monster;\n' +
+        'import net.minecraft.world.item.Item;\n' +
+        'import net.minecraft.world.item.SpawnEggItem;\n' +
+        'import net.minecraft.world.level.levelgen.Heightmap;\n' +
+        entityImports.join('\n') + '\n\n' +
+        'public class ModEntities {\n' +
+        eFields.join('\n') + (eFields.length ? '\n' : '') + '\n' +
+        '    public static void register() {\n' +
+        eBody.join('\n') + (eBody.length ? '\n' : '') +
+        '    }\n\n' +
+        '    private static Identifier id(String name) {\n' +
+        '        return Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, name);\n' +
+        '    }\n' +
+        '}\n');
+    }
+
+    // ---------------- mixins
+    if (hasMixins) {
+      var mp = 'src/main/java/' + pkgPath + '/mixin/';
+      if (mixinBlockSpeed) {
+        var speedCfg = mx.blockBreakSpeed;
+        var blockList = (speedCfg.blocks || []).map(function (id) { return '"' + id + '"'; }).join(', ');
+        add(mp + 'BlockBreakSpeedMixin.java',
+          'package ' + pkg + '.mixin;\n\n' +
+          'import java.util.HashMap;\n' +
+          'import java.util.List;\n' +
+          'import java.util.Map;\n' +
+          'import net.minecraft.core.BlockPos;\n' +
+          'import net.minecraft.core.registries.BuiltInRegistries;\n' +
+          'import net.minecraft.resources.Identifier;\n' +
+          'import net.minecraft.world.entity.player.Player;\n' +
+          'import net.minecraft.world.level.BlockGetter;\n' +
+          'import net.minecraft.world.level.block.Block;\n' +
+          'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
+          'import net.minecraft.world.level.block.state.BlockState;\n' +
+          'import org.spongepowered.asm.mixin.Mixin;\n' +
+          'import org.spongepowered.asm.mixin.injection.At;\n' +
+          'import org.spongepowered.asm.mixin.injection.Inject;\n' +
+          'import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;\n\n' +
+          '@Mixin(BlockBehaviour.class)\n' +
+          'public abstract class BlockBreakSpeedMixin {\n' +
+          '    private static volatile Map<Block, Float> mod$speedMultipliers;\n\n' +
+          '    private static Map<Block, Float> mod$getMultipliers() {\n' +
+          '        Map<Block, Float> map = mod$speedMultipliers;\n' +
+          '        if (map == null) {\n' +
+          '            map = new HashMap<>();\n' +
+          '            for (String id : List.of(' + blockList + ')) {\n' +
+          '                map.put(BuiltInRegistries.BLOCK.getValue(Identifier.parse(id)), ' + jf(speedCfg.multiplier === undefined ? 2 : Number(speedCfg.multiplier)) + ');\n' +
+          '            }\n' +
+          '            mod$speedMultipliers = map;\n' +
+          '        }\n' +
+          '        return map;\n' +
+          '    }\n\n' +
+          '    @Inject(method = "getDestroyProgress(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F", at = @At("RETURN"), cancellable = true)\n' +
+          '    private void mod$multiplyBreakSpeed(BlockState state, Player player, BlockGetter level, BlockPos pos, CallbackInfoReturnable<Float> cir) {\n' +
+          '        Float multiplier = mod$getMultipliers().get(state.getBlock());\n' +
+          '        if (multiplier != null) {\n' +
+          '            cir.setReturnValue(cir.getReturnValueF() * multiplier);\n' +
+          '        }\n' +
+          '    }\n' +
+          '}\n');
+      }
+      if (mixinStack) {
+        var stackCfg = mx.itemMaxStack;
+        var stackLines = (stackCfg.items || []).map(function (it) {
+          return '            map.put(BuiltInRegistries.ITEM.getValue(Identifier.parse("' + it.item + '")), ' + clamp(ji(it.max, 64), 1, 999) + ');';
+        }).join('\n');
+        add(mp + 'ItemMaxStackSizeRules.java',
+          'package ' + pkg + '.mixin;\n\n' +
+          'import java.util.HashMap;\n' +
+          'import java.util.Map;\n' +
+          'import net.minecraft.core.registries.BuiltInRegistries;\n' +
+          'import net.minecraft.resources.Identifier;\n' +
+          'import net.minecraft.world.item.Item;\n\n' +
+          'final class ItemMaxStackSizeRules {\n' +
+          '    private static volatile Map<Item, Integer> limits;\n\n' +
+          '    static Map<Item, Integer> limits() {\n' +
+          '        Map<Item, Integer> map = limits;\n' +
+          '        if (map == null) {\n' +
+          '            map = new HashMap<>();\n' +
+          stackLines + '\n' +
+          '            limits = map;\n' +
+          '        }\n' +
+          '        return map;\n' +
+          '    }\n\n' +
+          '    private ItemMaxStackSizeRules() {\n' +
+          '    }\n' +
+          '}\n');
+        add(mp + 'ItemMaxStackSizeMixin.java',
+          'package ' + pkg + '.mixin;\n\n' +
+          'import net.minecraft.world.item.ItemInstance;\n' +
+          'import net.minecraft.world.item.ItemStack;\n' +
+          'import org.spongepowered.asm.mixin.Mixin;\n' +
+          'import org.spongepowered.asm.mixin.injection.At;\n' +
+          'import org.spongepowered.asm.mixin.injection.Inject;\n' +
+          'import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;\n\n' +
+          '@Mixin(ItemInstance.class)\n' +
+          'public interface ItemMaxStackSizeMixin {\n' +
+          '    @Inject(method = "getMaxStackSize()I", at = @At("RETURN"), cancellable = true)\n' +
+          '    private void mod$overrideMaxStackSize(CallbackInfoReturnable<Integer> cir) {\n' +
+          '        if ((Object) this instanceof ItemStack stack) {\n' +
+          '            Integer limit = ItemMaxStackSizeRules.limits().get(stack.getItem());\n' +
+          '            if (limit != null) {\n' +
+          '                cir.setReturnValue(limit);\n' +
+          '            }\n' +
+          '        }\n' +
+          '    }\n' +
+          '}\n');
+      }
+      if (mixinMobHealth) {
+        var mobCfg = mx.mobMaxHealth;
+        var mobList = (mobCfg.mobs || []).map(function (id) { return '"' + id + '"'; }).join(', ');
+        add(mp + 'MobMaxHealthMixin.java',
+          'package ' + pkg + '.mixin;\n\n' +
+          'import java.util.HashMap;\n' +
+          'import java.util.List;\n' +
+          'import java.util.Map;\n' +
+          'import net.minecraft.core.registries.BuiltInRegistries;\n' +
+          'import net.minecraft.resources.Identifier;\n' +
+          'import net.minecraft.world.entity.EntityType;\n' +
+          'import net.minecraft.world.entity.LivingEntity;\n' +
+          'import org.spongepowered.asm.mixin.Mixin;\n' +
+          'import org.spongepowered.asm.mixin.injection.At;\n' +
+          'import org.spongepowered.asm.mixin.injection.Inject;\n' +
+          'import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;\n\n' +
+          '@Mixin(LivingEntity.class)\n' +
+          'public abstract class MobMaxHealthMixin {\n' +
+          '    private static volatile Map<EntityType<?>, Float> mod$healthMultipliers;\n\n' +
+          '    private static Map<EntityType<?>, Float> mod$getMultipliers() {\n' +
+          '        Map<EntityType<?>, Float> map = mod$healthMultipliers;\n' +
+          '        if (map == null) {\n' +
+          '            map = new HashMap<>();\n' +
+          '            for (String id : List.of(' + mobList + ')) {\n' +
+          '                map.put(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(id)), ' + jf(mobCfg.multiplier === undefined ? 2 : Number(mobCfg.multiplier)) + ');\n' +
+          '            }\n' +
+          '            mod$healthMultipliers = map;\n' +
+          '        }\n' +
+          '        return map;\n' +
+          '    }\n\n' +
+          '    @Inject(method = "getMaxHealth()F", at = @At("RETURN"), cancellable = true)\n' +
+          '    private void mod$multiplyMaxHealth(CallbackInfoReturnable<Float> cir) {\n' +
+          '        LivingEntity self = (LivingEntity) (Object) this;\n' +
+          '        Float multiplier = mod$getMultipliers().get(self.getType());\n' +
+          '        if (multiplier != null) {\n' +
+          '            cir.setReturnValue(cir.getReturnValueF() * multiplier);\n' +
+          '        }\n' +
+          '    }\n' +
+          '}\n');
+      }
+    }
+
+    // ---------------- client files
+    if (needsClient) {
+      var cp = 'src/client/java/' + pkgPath + '/client/';
+      var clientImports = [
+        'import net.fabricmc.api.ClientModInitializer;',
+        'import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;',
+        'import net.minecraft.client.core.registries.BuiltInClientRegistries;'
+      ];
+      var clientInitLines = [];
+      if (mobs.some(function (m) { return m.model === 'cube'; })) {
+        clientImports.push('import net.minecraft.client.model.monster.slime.SlimeModel;');
+      }
+      if (container) {
+        clientImports.push('import net.minecraft.client.gui.screens.MenuScreens;');
+        clientImports.push('import ' + pkg + '.ModMenus;');
+        clientImports.push('import ' + pkg + '.StorageMenu;');
+      }
+      if (mobs.length) {
+        clientImports.push('import net.minecraft.client.renderer.entity.EntityRendererProvider;');
+        clientImports.push('import ' + pkg + '.ModEntities;');
+      }
+      clientImports.push('import net.minecraft.core.Registry;');
+      clientImports.push('import net.minecraft.resources.Identifier;');
+      clientImports.push('import ' + pkg + '.' + className + ';');
+
+      mobEntityMeta.forEach(function (meta) {
+        var m = meta.cfg;
+        clientImports.push('import ' + pkg + '.entity.' + meta.M + ';');
+        if (meta.isCube) {
+          clientInitLines.push('        ModelLayerRegistry.registerModelLayer(' + meta.R + '.LAYER, SlimeModel::createOuterBodyLayer);');
+          add(cp + meta.R + '.java',
+            'package ' + pkg + '.client;\n\n' +
+            'import net.minecraft.client.model.geom.ModelLayerLocation;\n' +
+            'import net.minecraft.client.model.monster.slime.SlimeModel;\n' +
+            'import net.minecraft.client.renderer.entity.AbstractCubeMobRenderer;\n' +
+            'import net.minecraft.client.renderer.entity.EntityRendererProvider;\n' +
+            'import net.minecraft.client.renderer.entity.state.SlimeRenderState;\n' +
+            'import net.minecraft.resources.Identifier;\n' +
+            'import ' + pkg + '.' + className + ';\n' +
+            'import ' + pkg + '.entity.' + meta.M + ';\n\n' +
+            'public class ' + meta.R + ' extends AbstractCubeMobRenderer<' + meta.M + ', SlimeRenderState, SlimeModel> {\n' +
+            '    public static final ModelLayerLocation LAYER = new ModelLayerLocation(Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "entity/' + m.id + '"), "main");\n' +
+            '    private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "textures/entity/' + m.id + '.png");\n\n' +
+            '    public ' + meta.R + '(EntityRendererProvider.Context context) {\n' +
+            '        super(context, new SlimeModel(context.bakeLayer(LAYER)));\n' +
+            '    }\n\n' +
+            '    @Override\n' +
+            '    public SlimeRenderState createRenderState() {\n' +
+            '        return new SlimeRenderState();\n' +
+            '    }\n\n' +
+            '    @Override\n' +
+            '    public Identifier getTextureLocation(SlimeRenderState state) {\n' +
+            '        return TEXTURE;\n' +
+            '    }\n' +
+            '}\n');
+        } else {
+          add(cp + meta.R + '.java',
+            'package ' + pkg + '.client;\n\n' +
+            'import net.minecraft.client.model.HumanoidModel;\n' +
+            'import net.minecraft.client.model.geom.ModelLayers;\n' +
+            'import net.minecraft.client.renderer.entity.EntityRendererProvider;\n' +
+            'import net.minecraft.client.renderer.entity.HumanoidMobRenderer;\n' +
+            'import net.minecraft.client.renderer.entity.state.HumanoidRenderState;\n' +
+            'import net.minecraft.resources.Identifier;\n' +
+            'import ' + pkg + '.' + className + ';\n' +
+            'import ' + pkg + '.entity.' + meta.M + ';\n\n' +
+            'public class ' + meta.R + ' extends HumanoidMobRenderer<' + meta.M + ', HumanoidRenderState, HumanoidModel<HumanoidRenderState>> {\n' +
+            '    private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "textures/entity/' + m.id + '.png");\n\n' +
+            '    public ' + meta.R + '(EntityRendererProvider.Context context) {\n' +
+            '        super(context, new HumanoidModel<>(context.bakeLayer(ModelLayers.ZOMBIE)), 0.5F);\n' +
+            '    }\n\n' +
+            '    @Override\n' +
+            '    public HumanoidRenderState createRenderState() {\n' +
+            '        return new HumanoidRenderState();\n' +
+            '    }\n\n' +
+            '    @Override\n' +
+            '    public Identifier getTextureLocation(HumanoidRenderState state) {\n' +
+            '        return TEXTURE;\n' +
+            '    }\n' +
+            '}\n');
+        }
+        clientInitLines.push('        Registry.register(BuiltInClientRegistries.ENTITY_RENDERER, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + m.id + '"), (EntityRendererProvider<' + meta.M + '>) ' + meta.R + '::new);');
+      });
+
+      if (container) {
+        var guiExpr = container.guiTexture
+          ? 'Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "textures/gui/container/' + container.id + '.png")'
+          : 'Identifier.withDefaultNamespace("textures/gui/container/dispenser.png")';
+        add(cp + 'StorageScreen.java',
+          'package ' + pkg + '.client;\n\n' +
+          'import net.minecraft.client.gui.GuiGraphicsExtractor;\n' +
+          'import net.minecraft.client.gui.GuiPipeline;\n' +
+          'import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;\n' +
+          'import net.minecraft.network.chat.Component;\n' +
+          'import net.minecraft.resources.Identifier;\n' +
+          'import net.minecraft.world.entity.player.Inventory;\n' +
+          'import ' + pkg + '.' + className + ';\n' +
+          'import ' + pkg + '.StorageMenu;\n\n' +
+          'public class StorageScreen extends AbstractContainerScreen<StorageMenu> {\n' +
+          '    private static final Identifier TEXTURE = ' + guiExpr + ';\n\n' +
+          '    public StorageScreen(StorageMenu menu, Inventory inventory, Component title) {\n' +
+          '        super(menu, inventory, title, 176, 166);\n' +
+          '    }\n\n' +
+          '    @Override\n' +
+          '    protected void init() {\n' +
+          '        super.init();\n' +
+          '        this.titleLabelX = (this.imageWidth - this.font.width(this.title)) / 2;\n' +
+          '    }\n\n' +
+          '    @Override\n' +
+          '    public void extractBackground(GuiGraphicsExtractor graphics) {\n' +
+          '        super.extractBackground(graphics);\n' +
+          '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);\n' +
+          '    }\n' +
+          '}\n');
+        clientInitLines.push('        Registry.register(BuiltInClientRegistries.MENU_SCREEN, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + container.id + '"), (MenuScreens.ScreenConstructor<StorageMenu, StorageScreen>) (menu, inventory, title) -> new StorageScreen(menu, inventory, title));');
+      }
+
+      add(cp + clientClassName + '.java',
+        'package ' + pkg + '.client;\n\n' +
+        clientImports.join('\n') + '\n\n' +
+        'public class ' + clientClassName + ' implements ClientModInitializer {\n' +
+        '    @Override\n' +
+        '    public void onInitializeClient() {\n' +
+        clientInitLines.join('\n') + (clientInitLines.length ? '\n' : '') +
+        '    }\n' +
+        '}\n');
+    }
+
+    return files;
+  }
+
+  // ---------------------------------------------------------------- store-only ZIP writer
+  var CRC_TABLE = null;
+  function crc32(u8) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < u8.length; i++) crc = CRC_TABLE[(crc ^ u8[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function ByteWriter() { this.buf = new Uint8Array(65536); this.len = 0; }
+  ByteWriter.prototype.ensure = function (extra) {
+    if (this.len + extra <= this.buf.length) return;
+    var cap = this.buf.length;
+    while (cap < this.len + extra) cap *= 2;
+    var nb = new Uint8Array(cap);
+    nb.set(this.buf.subarray(0, this.len));
+    this.buf = nb;
+  };
+  ByteWriter.prototype.u8 = function (v) { this.ensure(1); this.buf[this.len++] = v & 255; };
+  ByteWriter.prototype.u16 = function (v) { this.ensure(2); this.buf[this.len++] = v & 255; this.buf[this.len++] = (v >>> 8) & 255; };
+  ByteWriter.prototype.u32 = function (v) { this.ensure(4); this.buf[this.len++] = v & 255; this.buf[this.len++] = (v >>> 8) & 255; this.buf[this.len++] = (v >>> 16) & 255; this.buf[this.len++] = (v >>> 24) & 255; };
+  ByteWriter.prototype.bytes = function (b) { this.ensure(b.length); this.buf.set(b, this.len); this.len += b.length; };
+
+  function makeZip(files) {
+    var enc = new TextEncoder();
+    var names = Object.keys(files).sort();
+    var now = new Date();
+    var dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() >> 1) & 31);
+    var dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+    var entries = [];
+    var offset = 0;
+    var out = new ByteWriter();
+    names.forEach(function (name) {
+      var content = files[name];
+      var data = typeof content === 'string' ? enc.encode(content) : (content instanceof Uint8Array ? content : new Uint8Array(content));
+      var nameBytes = enc.encode(name);
+      var crc = crc32(data);
+      var flags = 0x0800;
+      var mode = name === 'gradlew' ? 0o100755 : 0o100644;
+      var external = ((mode << 16) >>> 0);
+      entries.push({ nameBytes: nameBytes, crc: crc, size: data.length, offset: offset, external: external });
+      out.u32(0x04034B50);
+      out.u16(20);
+      out.u16(flags);
+      out.u16(0);
+      out.u16(dosTime);
+      out.u16(dosDate);
+      out.u32(crc);
+      out.u32(data.length);
+      out.u32(data.length);
+      out.u16(nameBytes.length);
+      out.u16(0);
+      out.bytes(nameBytes);
+      out.bytes(data);
+      offset = out.len;
+    });
+    var cdStart = out.len;
+    entries.forEach(function (e) {
+      out.u32(0x02014B50);
+      out.u16(0x0314);
+      out.u16(20);
+      out.u16(0x0800);
+      out.u16(0);
+      out.u16(dosTime);
+      out.u16(dosDate);
+      out.u32(e.crc);
+      out.u32(e.size);
+      out.u32(e.size);
+      out.u16(e.nameBytes.length);
+      out.u16(0);
+      out.u16(0);
+      out.u16(0);
+      out.u16(0);
+      out.u32(e.external);
+      out.u32(e.offset);
+      out.bytes(e.nameBytes);
+    });
+    var cdSize = out.len - cdStart;
+    out.u32(0x06054B50);
+    out.u16(0);
+    out.u16(0);
+    out.u16(entries.length);
+    out.u16(entries.length);
+    out.u32(cdSize);
+    out.u32(cdStart);
+    out.u16(0);
+    return out.buf.slice(0, out.len);
+  }
+
+  return {
+    MC_VERSION: MC_VERSION,
+    LOADER_VERSION: LOADER_VERSION,
+    FABRIC_API_VERSION: FABRIC_API_VERSION,
+    LOOM_VERSION: LOOM_VERSION,
+    GRADLE_VERSION: GRADLE_VERSION,
+    RARITIES: RARITIES,
+    TOOL_MATERIALS: TOOL_MATERIALS,
+    ARMOR_MATERIALS: ARMOR_MATERIALS,
+    ARMOR_SLOTS: ARMOR_SLOTS,
+    TOOL_KINDS: TOOL_KINDS,
+    MOB_EFFECTS: MOB_EFFECTS,
+    SOUND_SETS: SOUND_SETS,
+    ALTAR_SOUNDS: ALTAR_SOUNDS,
+    ALTAR_PARTICLES: ALTAR_PARTICLES,
+    modClassName: modClassName,
+    validateConfig: validateConfig,
+    generateProject: generateProject,
+    makeZip: makeZip
+  };
+});

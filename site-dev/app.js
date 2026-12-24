@@ -1,0 +1,2612 @@
+(function () {
+  'use strict';
+
+  var Gen = window.ModGen;
+  var WRAPPER = window.__WRAPPER__;
+  var keySeq = 1;
+  function nk() { return 'k' + (keySeq++); }
+
+  var S = {
+    mod: { id: 'mymod', name: '我的模组', version: '1.0.0', package: 'com.example.mymod', authors: '', description: '用 Minecraft Mod Creation 生成的 Fabric 模组。', license: 'MIT', icon: null },
+    items: [], blocks: [], recipes: [], mobs: [],
+    container: null, redstone: null, crop: null, altar: null,
+    mixins: {
+      blockBreakSpeed: { enabled: false, multiplier: 2, blocks: [] },
+      itemMaxStack: { enabled: false, items: [] },
+      mobMaxHealth: { enabled: false, multiplier: 2, mobs: [] }
+    },
+    customModels: []
+  };
+
+  var openCards = {};
+  var selectedCraftCell = 0;
+  var lastFiles = null;
+  var lastErrors = [];
+  var previewPath = null;
+  var fileSearch = '';
+  var lastNs = S.mod.id;
+  var structureHooks = [];
+
+  // ---------------------------------------------------------------- labels & reference data
+  var ITEM_KINDS = [
+    { value: 'basic', label: '基础物品（材料 / 道具）' },
+    { value: 'food', label: '食物（可食用 + 状态效果）' },
+    { value: 'tool', label: '工具 / 武器' },
+    { value: 'armor', label: '盔甲' }
+  ];
+  var BLOCK_SHAPES = [
+    { value: 'cube_all', label: '完整立方体 cube_all' },
+    { value: 'cross', label: '十字交错 cross（花草）' },
+    { value: 'slab', label: '台阶 slab' },
+    { value: 'stairs', label: '楼梯 stairs' }
+  ];
+  var RARITY_OPTS = [{ value: 'common', label: '普通 common' }, { value: 'uncommon', label: '罕见 uncommon' }, { value: 'rare', label: '稀有 rare' }, { value: 'epic', label: '史诗 epic' }];
+  var TOOL_TYPE_OPTS = [{ value: 'sword', label: '剑 sword' }, { value: 'pickaxe', label: '镐 pickaxe' }, { value: 'axe', label: '斧 axe' }, { value: 'shovel', label: '锹 shovel' }, { value: 'hoe', label: '锄 hoe' }];
+  var TOOL_MAT_OPTS = [{ value: 'wood', label: '木头 wood' }, { value: 'stone', label: '石头 stone' }, { value: 'copper', label: '铜 copper' }, { value: 'iron', label: '铁 iron' }, { value: 'diamond', label: '钻石 diamond' }, { value: 'gold', label: '金 gold' }, { value: 'netherite', label: '下界合金 netherite' }];
+  var ARMOR_SLOT_OPTS = [{ value: 'helmet', label: '头盔 helmet' }, { value: 'chestplate', label: '胸甲 chestplate' }, { value: 'leggings', label: '护腿 leggings' }, { value: 'boots', label: '靴子 boots' }];
+  var ARMOR_MAT_OPTS = [{ value: 'leather', label: '皮革 leather' }, { value: 'copper', label: '铜 copper' }, { value: 'chainmail', label: '锁链 chainmail' }, { value: 'iron', label: '铁 iron' }, { value: 'gold', label: '金 gold' }, { value: 'diamond', label: '钻石 diamond' }, { value: 'turtle_scute', label: '海龟鳞甲 turtle_scute' }, { value: 'netherite', label: '下界合金 netherite' }, { value: 'armadillo_scute', label: '犰狳甲 armadillo_scute' }];
+  var SOUND_OPTS = [
+    { value: 'stone', label: '石头 stone' }, { value: 'wood', label: '木头 wood' }, { value: 'metal', label: '金属 metal' }, { value: 'glass', label: '玻璃 glass' },
+    { value: 'grass', label: '草 grass' }, { value: 'gravel', label: '砂砾 gravel' }, { value: 'sand', label: '沙子 sand' }, { value: 'wool', label: '羊毛 wool' },
+    { value: 'snow', label: '雪 snow' }, { value: 'crop', label: '作物 crop' }, { value: 'hard_crop', label: '硬作物 hard_crop' }, { value: 'fire', label: '火 fire' }, { value: 'wet_grass', label: '湿草 wet_grass' }
+  ];
+  var TOOL_TAG_OPTS = [{ value: 'pickaxe', label: '镐 pickaxe' }, { value: 'axe', label: '斧 axe' }, { value: 'shovel', label: '锹 shovel' }, { value: 'hoe', label: '锄 hoe' }];
+  var TIER_OPTS = [{ value: 'none', label: '无限制（木/石工具即可）' }, { value: 'stone', label: '需要石质工具及以上' }, { value: 'iron', label: '需要铁质工具及以上' }, { value: 'diamond', label: '需要钻石工具及以上' }];
+  var DROP_MODE_OPTS = [{ value: 'self', label: '掉落自身' }, { value: 'item', label: '掉落自定义物品' }, { value: 'none', label: '不掉落' }];
+  var EFFECTS = [
+    { value: 'speed', label: '速度 speed' }, { value: 'strength', label: '力量 strength' }, { value: 'regeneration', label: '生命恢复 regeneration' }, { value: 'resistance', label: '抗性提升 resistance' },
+    { value: 'fire_resistance', label: '防火 fire_resistance' }, { value: 'night_vision', label: '夜视 night_vision' }, { value: 'absorption', label: '伤害吸收 absorption' }, { value: 'jump_boost', label: '跳跃提升 jump_boost' },
+    { value: 'glowing', label: '发光 glowing' }, { value: 'health_boost', label: '生命提升 health_boost' }, { value: 'slowness', label: '缓慢 slowness' }, { value: 'weakness', label: '虚弱 weakness' },
+    { value: 'poison', label: '中毒 poison' }, { value: 'wither', label: '凋零 wither' }, { value: 'hunger', label: '饥饿 hunger' }, { value: 'saturation', label: '饱和 saturation' },
+    { value: 'blindness', label: '失明 blindness' }, { value: 'darkness', label: '黑暗 darkness' }, { value: 'levitation', label: '飘浮 levitation' }, { value: 'mining_fatigue', label: '挖掘疲劳 mining_fatigue' }
+  ];
+  var ALTAR_SOUND_OPTS = [
+    { value: 'amethyst_chime', label: '紫水晶共鸣 amethyst_chime' }, { value: 'beacon_activate', label: '信标激活 beacon_activate' }, { value: 'beacon_deactivate', label: '信标关闭 beacon_deactivate' },
+    { value: 'enchantment_table_use', label: '附魔台使用 enchantment_table_use' }, { value: 'player_levelup', label: '玩家升级 player_levelup' }, { value: 'experience_pickup', label: '经验拾取 experience_pickup' }
+  ];
+  var ALTAR_PARTICLE_OPTS = [
+    { value: 'happy_villager', label: '村民开心 happy_villager' }, { value: 'end_rod', label: '末地烛 end_rod' }, { value: 'totem_of_undying', label: '不死图腾 totem_of_undying' },
+    { value: 'enchant', label: '附魔 enchant' }, { value: 'crit', label: '暴击 crit' }, { value: 'witch', label: '女巫 witch' }, { value: 'item_slime', label: '史莱姆 item_slime' }
+  ];
+  var RECIPE_TYPES = [
+    { value: 'crafting_shaped', label: '有序合成' }, { value: 'crafting_shapeless', label: '无序合成' }, { value: 'smelting', label: '熔炼' },
+    { value: 'blasting', label: '高炉' }, { value: 'smoking', label: '烟熏炉' }, { value: 'stonecutting', label: '切石机' }
+  ];
+  var RECIPE_TYPE_LABEL = {};
+  RECIPE_TYPES.forEach(function (t) { RECIPE_TYPE_LABEL[t.value] = t.label; });
+
+  var VANILLA_ITEMS = {
+    'minecraft:stick': '木棍', 'minecraft:iron_ingot': '铁锭', 'minecraft:gold_ingot': '金锭', 'minecraft:diamond': '钻石', 'minecraft:emerald': '绿宝石',
+    'minecraft:redstone': '红石粉', 'minecraft:coal': '煤炭', 'minecraft:charcoal': '木炭', 'minecraft:apple': '苹果', 'minecraft:wheat': '小麦',
+    'minecraft:wheat_seeds': '小麦种子', 'minecraft:oak_planks': '橡木木板', 'minecraft:oak_log': '橡木原木', 'minecraft:stone': '石头', 'minecraft:cobblestone': '圆石',
+    'minecraft:iron_block': '铁块', 'minecraft:gold_block': '金块', 'minecraft:diamond_block': '钻石块', 'minecraft:glass': '玻璃', 'minecraft:string': '线',
+    'minecraft:leather': '皮革', 'minecraft:feather': '羽毛', 'minecraft:gunpowder': '火药', 'minecraft:blaze_rod': '烈焰棒', 'minecraft:ender_pearl': '末影珍珠',
+    'minecraft:slime_ball': '粘液球', 'minecraft:egg': '鸡蛋', 'minecraft:sugar': '糖', 'minecraft:bucket': '铁桶', 'minecraft:paper': '纸', 'minecraft:book': '书',
+    'minecraft:flint': '燧石', 'minecraft:bone': '骨头', 'minecraft:rotten_flesh': '腐肉', 'minecraft:netherite_ingot': '下界合金锭', 'minecraft:copper_ingot': '铜锭',
+    'minecraft:amethyst_shard': '紫水晶碎片', 'minecraft:snowball': '雪球', 'minecraft:honey_bottle': '蜂蜜瓶', 'minecraft:potion': '药水', 'minecraft:splash_potion': '喷溅药水'
+  };
+  var VANILLA_BLOCKS = {
+    'minecraft:stone': '石头', 'minecraft:granite': '花岗岩', 'minecraft:diorite': '闪长岩', 'minecraft:andesite': '安山岩', 'minecraft:deepslate': '深板岩',
+    'minecraft:cobblestone': '圆石', 'minecraft:dirt': '泥土', 'minecraft:grass_block': '草方块', 'minecraft:sand': '沙子', 'minecraft:gravel': '砂砾',
+    'minecraft:oak_log': '橡木原木', 'minecraft:oak_planks': '橡木木板', 'minecraft:glass': '玻璃', 'minecraft:obsidian': '黑曜石', 'minecraft:netherrack': '下界岩',
+    'minecraft:iron_block': '铁块', 'minecraft:gold_block': '金块', 'minecraft:diamond_block': '钻石块', 'minecraft:emerald_block': '绿宝石块', 'minecraft:redstone_block': '红石块',
+    'minecraft:lapis_block': '青金石块', 'minecraft:coal_ore': '煤矿石', 'minecraft:iron_ore': '铁矿石', 'minecraft:gold_ore': '金矿石', 'minecraft:diamond_ore': '钻石矿石',
+    'minecraft:amethyst_block': '紫水晶块', 'minecraft:hay_block': '干草块', 'minecraft:honey_block': '蜂蜜块', 'minecraft:beacon': '信标', 'minecraft:enchanting_table': '附魔台',
+    'minecraft:farmland': '耕地', 'minecraft:quartz_block': '石英块', 'minecraft:oak_slab': '橡木台阶', 'minecraft:stone_bricks': '石砖', 'minecraft:white_wool': '白色羊毛'
+  };
+  var VANILLA_MOBS = {
+    'minecraft:zombie': '僵尸', 'minecraft:skeleton': '骷髅', 'minecraft:creeper': '苦力怕', 'minecraft:spider': '蜘蛛', 'minecraft:cave_spider': '洞穴蜘蛛',
+    'minecraft:enderman': '末影人', 'minecraft:witch': '女巫', 'minecraft:slime': '史莱姆', 'minecraft:magma_cube': '岩浆怪', 'minecraft:blaze': '烈焰人',
+    'minecraft:husk': '尸壳', 'minecraft:drowned': '溺尸', 'minecraft:wither_skeleton': '凋灵骷髅', 'minecraft:phantom': '幻翼', 'minecraft:pillager': '掠夺者',
+    'minecraft:ravager': '劫掠兽', 'minecraft:guardian': '守卫者', 'minecraft:pig': '猪', 'minecraft:cow': '牛', 'minecraft:sheep': '羊',
+    'minecraft:chicken': '鸡', 'minecraft:villager': '村民', 'minecraft:wolf': '狼', 'minecraft:rabbit': '兔子', 'minecraft:horse': '马',
+    'minecraft:fox': '狐狸', 'minecraft:bee': '蜜蜂', 'minecraft:iron_golem': '铁傀儡', 'minecraft:warden': '监守者', 'minecraft:allay': '悦灵'
+  };
+  var MIXIN_BLOCK_PRESETS = [
+    ['stone', '石头'], ['deepslate', '深板岩'], ['cobblestone', '圆石'], ['granite', '花岗岩'], ['diorite', '闪长岩'], ['andesite', '安山岩'],
+    ['netherrack', '下界岩'], ['obsidian', '黑曜石'], ['coal_ore', '煤矿石'], ['iron_ore', '铁矿石'], ['diamond_ore', '钻石矿石'],
+    ['dirt', '泥土'], ['sand', '沙子'], ['oak_log', '橡木原木'], ['glass', '玻璃']
+  ];
+  var MIXIN_MOB_PRESETS = [
+    ['zombie', '僵尸'], ['skeleton', '骷髅'], ['creeper', '苦力怕'], ['spider', '蜘蛛'], ['enderman', '末影人'], ['slime', '史莱姆'],
+    ['blaze', '烈焰人'], ['witch', '女巫'], ['cow', '牛'], ['pig', '猪'], ['sheep', '羊'], ['villager', '村民'], ['wolf', '狼'], ['iron_golem', '铁傀儡'], ['warden', '监守者']
+  ];
+  var MIXIN_ITEM_PRESETS = [
+    { item: 'minecraft:ender_pearl', label: '末影珍珠', max: 64, note: '原版 16' },
+    { item: 'minecraft:snowball', label: '雪球', max: 64, note: '原版 16' },
+    { item: 'minecraft:egg', label: '鸡蛋', max: 64, note: '原版 16' },
+    { item: 'minecraft:honey_bottle', label: '蜂蜜瓶', max: 64, note: '原版 16' },
+    { item: 'minecraft:bucket', label: '铁桶', max: 16, note: '原版 1' },
+    { item: 'minecraft:potion', label: '药水', max: 16, note: '原版 1' },
+    { item: 'minecraft:splash_potion', label: '喷溅药水', max: 16, note: '原版 1' }
+  ];
+  var DEMO_INGREDIENTS = ['minecraft:stick', 'minecraft:iron_ingot', 'minecraft:gold_ingot', 'minecraft:diamond', 'minecraft:redstone', 'minecraft:apple', 'minecraft:wheat', 'minecraft:oak_planks', 'minecraft:glass', 'minecraft:iron_block', 'minecraft:gold_block', 'minecraft:diamond_block'];
+
+  var LOGO_SVG = '<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">' +
+    '<rect x="0" y="0" width="16" height="5" fill="#67c93f"/>' +
+    '<rect x="0" y="0" width="16" height="2" fill="#8be25d"/>' +
+    '<rect x="0" y="4" width="16" height="2" fill="#3f8c27"/>' +
+    '<rect x="0" y="6" width="16" height="10" fill="#7a5233"/>' +
+    '<rect x="0" y="6" width="16" height="1" fill="#5b3a22"/>' +
+    '<rect x="2" y="8" width="3" height="2" fill="#6b4429"/>' +
+    '<rect x="9" y="9" width="4" height="2" fill="#8c6140"/>' +
+    '<rect x="4" y="12" width="4" height="2" fill="#6b4429"/>' +
+    '<rect x="11" y="13" width="3" height="2" fill="#5b3a22"/>' +
+    '<rect x="1" y="1" width="2" height="1" fill="#a6ef7d"/>' +
+    '<rect x="10" y="0" width="2" height="1" fill="#4ea52f"/>' +
+    '</svg>';
+
+  // ---------------------------------------------------------------- tiny DOM helpers
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        var v = attrs[k];
+        if (v === null || v === undefined || v === false) return;
+        if (k === 'class') el.className = v;
+        else if (k === 'text') el.textContent = v;
+        else if (k === 'html') el.innerHTML = v;
+        else if (k === 'style') el.setAttribute('style', v);
+        else if (k.indexOf('on') === 0 && typeof v === 'function') el.addEventListener(k.slice(2), v);
+        else if (v === true) el.setAttribute(k, '');
+        else el.setAttribute(k, v);
+      });
+    }
+    for (var i = 2; i < arguments.length; i++) append(el, arguments[i]);
+    return el;
+  }
+  function append(el, child) {
+    if (child === null || child === undefined || child === false) return;
+    if (Array.isArray(child)) { child.forEach(function (c) { append(el, c); }); return; }
+    if (child instanceof Node) { el.appendChild(child); return; }
+    el.appendChild(document.createTextNode(String(child)));
+  }
+
+  function toast(msg, type) {
+    var box = document.getElementById('toasts');
+    if (!box) return;
+    var t = h('div', { class: 'toast' + (type ? ' ' + type : ''), text: msg });
+    box.appendChild(t);
+    setTimeout(function () {
+      t.style.transition = 'opacity .25s';
+      t.style.opacity = '0';
+      setTimeout(function () { t.remove(); }, 260);
+    }, 2800);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast('已复制到剪贴板', 'gold'); }, function () { fallbackCopy(text); });
+    } else fallbackCopy(text);
+  }
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast('已复制到剪贴板', 'gold'); } catch (e) { toast('复制失败，请手动选择文本', 'error'); }
+    ta.remove();
+  }
+
+  function debounce(fn, ms) {
+    var timer = null;
+    return function () {
+      var args = arguments, self = this;
+      clearTimeout(timer);
+      timer = setTimeout(function () { fn.apply(self, args); }, ms);
+    };
+  }
+
+  // ---------------------------------------------------------------- uploads & textures
+  function bytesFromBase64(b64) {
+    var bin = atob(b64), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
+
+  function readPngFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file) { reject(new Error('未选择文件')); return; }
+      var nameOk = /\.png$/i.test(file.name || '');
+      if (file.type && file.type !== 'image/png' && !nameOk) { reject(new Error('仅支持 PNG 图片')); return; }
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('读取文件失败')); };
+      reader.onload = function () {
+        var bytes = new Uint8Array(reader.result);
+        if (!(bytes.length > 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 && bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A)) {
+          reject(new Error('文件不是有效的 PNG（PNG 文件头校验失败）'));
+          return;
+        }
+        var blob = new Blob([bytes], { type: 'image/png' });
+        var url = URL.createObjectURL(blob);
+        var img = new Image();
+        img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('PNG 无法解码，请检查文件是否损坏')); };
+        img.onload = function () {
+          var w = img.naturalWidth, hh = img.naturalHeight;
+          var warn = '';
+          if (w !== hh) warn = '非正方形贴图（' + w + '×' + hh + '），可能导致显示异常；建议使用 16×16 或 32×32 正方形 PNG';
+          else if (w !== 16 && w !== 32 && w !== 64) warn = '尺寸 ' + w + '×' + hh + '，建议 16×16 / 32×32（仍可使用）';
+          if (bytes.length > 1024 * 1024) warn = (warn ? warn + '；' : '') + '文件超过 1MB，可能拖慢游戏加载';
+          resolve({ name: file.name || 'texture.png', bytes: bytes, url: url, width: w, height: hh, square: w === hh, warn: warn });
+        };
+        img.src = url;
+      };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  function texturePicker(opts) {
+    var up = opts.upload || null;
+    var root = h('div', { class: 'field' + (opts.cls ? ' ' + opts.cls : '') });
+    if (opts.label) root.appendChild(h('label', { class: 'lbl' }, opts.label, opts.required ? h('span', { class: 'opt', text: '（必填）' }) : (opts.optional ? h('span', { class: 'opt', text: '（可选）' }) : null)));
+    var row = h('div', { class: 'tex-row' });
+    var slot = h('div', { class: 'texture-slot' + (opts.small ? ' small' : ''), tabindex: '0', role: 'button', title: '点击上传 PNG' });
+    var fileInput = h('input', { type: 'file', accept: 'image/png,.png', style: 'display:none' });
+    var info = h('div', { class: 'tex-info' });
+    var meta = h('div', { class: 'tex-meta' });
+    var btns = h('div', { class: 'tex-btns' });
+    var hintEl = opts.hint ? h('div', { class: 'hint', text: opts.hint }) : null;
+
+    function paint() {
+      slot.replaceChildren();
+      slot.classList.toggle('warn', !!(up && up.warn));
+      if (up) {
+        slot.appendChild(h('img', { src: up.url, alt: '贴图预览' }));
+        meta.textContent = up.width + '×' + up.height + ' · ' + up.name;
+        meta.className = 'tex-meta' + (up.warn ? ' warn' : '');
+        btns.replaceChildren();
+        btns.appendChild(h('button', { class: 'btn tiny', type: 'button', text: '更换 PNG', onclick: function (e) { e.preventDefault(); choose(); } }));
+        if (!opts.required) btns.appendChild(h('button', { class: 'btn tiny danger', type: 'button', text: '移除', onclick: function (e) { e.preventDefault(); up = null; paint(); opts.onChange(null); } }));
+      } else {
+        slot.appendChild(h('span', { class: 'slot-plus', text: '+' }));
+        meta.textContent = '未上传 · 仅支持 PNG';
+        meta.className = 'tex-meta';
+        btns.replaceChildren();
+        btns.appendChild(h('button', { class: 'btn tiny', type: 'button', text: '上传 PNG', onclick: function (e) { e.preventDefault(); choose(); } }));
+      }
+      info.replaceChildren(meta, btns);
+      if (up && up.warn) {
+        var w = h('div', { class: 'hint', style: 'color:#ffb0a8', text: up.warn });
+        info.appendChild(w);
+      }
+    }
+    function choose() { fileInput.value = ''; fileInput.click(); }
+    slot.addEventListener('click', choose);
+    slot.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
+    fileInput.addEventListener('change', function () {
+      var f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      readPngFile(f).then(function (u) {
+        up = u;
+        paint();
+        opts.onChange(u);
+        toast('已上传 ' + u.width + '×' + u.height + ' PNG：' + u.name, u.warn ? 'gold' : '');
+      }, function (err) { toast(err.message, 'error'); });
+    });
+    paint();
+    row.appendChild(slot);
+    row.appendChild(info);
+    root.appendChild(row);
+    if (hintEl) root.appendChild(hintEl);
+    root.appendChild(fileInput);
+    return root;
+  }
+
+  // ---------------------------------------------------------------- form controls
+  function numOr(v, d) {
+    if (v === '' || v === null || v === undefined) return d;
+    var n = Number(v);
+    return isFinite(n) ? n : d;
+  }
+
+  function textField(label, obj, key, opts) {
+    opts = opts || {};
+    var input = h('input', { type: 'text', value: obj[key] === undefined || obj[key] === null ? '' : obj[key], placeholder: opts.placeholder || '', list: opts.list || null, spellcheck: 'false', autocomplete: 'off' });
+    input.addEventListener('input', function () {
+      obj[key] = input.value;
+      if (opts.onInput) opts.onInput(input.value);
+      schedulePreview();
+    });
+    return h('div', { class: 'field' + (opts.cls ? ' ' + opts.cls : '') },
+      label ? h('label', { class: 'lbl' }, label, opts.opt ? h('span', { class: 'opt', text: opts.opt }) : null) : null,
+      input,
+      opts.hint ? h('div', { class: 'hint', text: opts.hint }) : null);
+  }
+
+  function numField(label, obj, key, opts) {
+    opts = opts || {};
+    var input = h('input', { type: 'number', value: obj[key] === undefined || obj[key] === null ? '' : obj[key], min: opts.min !== undefined ? opts.min : null, max: opts.max !== undefined ? opts.max : null, step: opts.step || '1', placeholder: opts.placeholder || '' });
+    input.addEventListener('input', function () {
+      obj[key] = input.value === '' ? '' : Number(input.value);
+      if (opts.onInput) opts.onInput(input.value);
+      schedulePreview();
+    });
+    return h('div', { class: 'field' + (opts.cls ? ' ' + opts.cls : '') },
+      label ? h('label', { class: 'lbl' }, label, opts.opt ? h('span', { class: 'opt', text: opts.opt }) : null) : null,
+      input,
+      opts.hint ? h('div', { class: 'hint', text: opts.hint }) : null);
+  }
+
+  function selectField(label, obj, key, options, opts) {
+    opts = opts || {};
+    var sel = h('select');
+    options.forEach(function (o) {
+      var op = h('option', { value: o.value, text: o.label, disabled: !!o.disabled });
+      if (String(obj[key]) === String(o.value)) op.selected = true;
+      sel.appendChild(op);
+    });
+    sel.addEventListener('change', function () {
+      obj[key] = sel.value;
+      if (opts.onChange) opts.onChange(sel.value);
+      schedulePreview();
+    });
+    return h('div', { class: 'field' + (opts.cls ? ' ' + opts.cls : '') },
+      label ? h('label', { class: 'lbl' }, label, opts.opt ? h('span', { class: 'opt', text: opts.opt }) : null) : null,
+      sel,
+      opts.hint ? h('div', { class: 'hint', text: opts.hint }) : null);
+  }
+
+  function checkField(label, checked, onChange) {
+    var cb = h('input', { type: 'checkbox' });
+    cb.checked = !!checked;
+    cb.addEventListener('change', function () {
+      onChange(cb.checked);
+      schedulePreview();
+    });
+    return h('label', { class: 'switch' }, cb, h('span', { text: label }));
+  }
+
+  function checkRow(label, obj, key, opts) {
+    opts = opts || {};
+    var cb = h('input', { type: 'checkbox' });
+    cb.checked = !!obj[key];
+    cb.addEventListener('change', function () {
+      obj[key] = cb.checked;
+      if (opts.onChange) opts.onChange(cb.checked);
+      schedulePreview();
+    });
+    return h('div', { class: 'check-row' + (opts.noPad ? ' no-pad' : '') },
+      h('label', {}, cb, h('span', { text: label })),
+      opts.hint ? h('span', { class: 'hint', text: opts.hint }) : null);
+  }
+
+  function card(key, cfg) {
+    var isOpen = openCards[key] !== false;
+    var details = h('details', { class: 'card' });
+    if (isOpen) details.setAttribute('open', '');
+    details.addEventListener('toggle', function () { openCards[key] = details.open; });
+    var actionsBox = h('div', { class: 'card-actions' });
+    (cfg.actions || []).forEach(function (a) {
+      if (!a) return;
+      if (a instanceof Node) { actionsBox.appendChild(a); return; }
+    });
+    var iconBox = h('div', { class: 'card-mini-icon' });
+    if (cfg.iconUpload) iconBox.appendChild(h('img', { src: cfg.iconUpload.url, alt: '' }));
+    else iconBox.appendChild(h('span', { class: 'glyph', text: cfg.glyph || '?' }));
+    var tagsBox = h('div', { class: 'card-tags' });
+    (cfg.tags || []).forEach(function (t) {
+      if (!t) return;
+      tagsBox.appendChild(h('span', { class: 'pill ' + (t[1] || ''), text: t[0] }));
+    });
+    var summary = h('summary', {},
+      h('span', { class: 'card-caret' }),
+      iconBox,
+      h('div', { class: 'card-titles' }, h('div', { class: 'card-name', text: cfg.title || '未命名' }), h('div', { class: 'card-sub', text: cfg.sub || '' })),
+      tagsBox,
+      actionsBox);
+    summary.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('.card-actions')) { e.preventDefault(); e.stopPropagation(); }
+    });
+    details.appendChild(summary);
+    details.appendChild(h('div', { class: 'card-body' }, cfg.body));
+    return details;
+  }
+
+  function iconButton(label, title, onclick, cls) {
+    return h('button', { class: 'btn tiny ' + (cls || ''), type: 'button', title: title || label, text: label, onclick: function (e) { e.preventDefault(); e.stopPropagation(); onclick(e); } });
+  }
+
+  function emptyState(text, glyph, actionLabel, onAction) {
+    var box = h('div', { class: 'empty-state' }, h('div', { class: 'big-icon', text: glyph || '+' }), h('div', { text: text }));
+    if (actionLabel) box.appendChild(h('button', { class: 'btn primary small', type: 'button', text: actionLabel, onclick: onAction }));
+    return box;
+  }
+
+  // ---------------------------------------------------------------- ids & lookups
+  function sanitizeId(s) {
+    s = String(s || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^[^a-z]+/, '');
+    return s || 'entry';
+  }
+  function allUsedIds() {
+    var set = {};
+    S.items.forEach(function (x) { set[String(x.id).trim()] = 1; });
+    S.blocks.forEach(function (x) { set[String(x.id).trim()] = 1; });
+    S.mobs.forEach(function (x) { set[String(x.id).trim()] = 1; });
+    if (S.crop) { set[String(S.crop.id).trim()] = 1; set[String(S.crop.seedsId || (S.crop.id + '_seeds')).trim()] = 1; }
+    if (S.container) set[String(S.container.id).trim()] = 1;
+    if (S.redstone) set[String(S.redstone.id).trim()] = 1;
+    if (S.altar) set[String(S.altar.id).trim()] = 1;
+    S.mobs.forEach(function (m) { if (m.spawnEgg) set[m.id + '_spawn_egg'] = 1; });
+    return set;
+  }
+  function nextId(base) {
+    base = sanitizeId(base);
+    var used = allUsedIds();
+    if (!used[base]) return base;
+    for (var i = 2; i < 1000; i++) {
+      if (!used[base + '_' + i]) return base + '_' + i;
+    }
+    return base + '_' + Date.now();
+  }
+  function nextRecipeId(base) {
+    base = sanitizeId(base);
+    var used = {};
+    S.recipes.forEach(function (r) { used[String(r.id).trim()] = 1; });
+    if (!used[base]) return base;
+    for (var i = 2; i < 1000; i++) if (!used[base + '_' + i]) return base + '_' + i;
+    return base + '_' + Date.now();
+  }
+
+  function ourEntries() {
+    var ns = S.mod.id || 'mymod';
+    var list = [];
+    S.items.forEach(function (it) { list.push({ id: ns + ':' + it.id, label: it.name || it.id, upload: it.texture, kind: 'item' }); });
+    S.blocks.forEach(function (b) { list.push({ id: ns + ':' + b.id, label: b.name || b.id, upload: b.texture, kind: 'block' }); });
+    if (S.crop) list.push({ id: ns + ':' + (S.crop.seedsId || (S.crop.id + '_seeds')), label: S.crop.seedsName || '种子', upload: S.crop.textures && S.crop.textures[0], kind: 'seeds' });
+    if (S.container) list.push({ id: ns + ':' + S.container.id, label: S.container.name || S.container.id, upload: S.container.texture, kind: 'block' });
+    if (S.redstone) list.push({ id: ns + ':' + S.redstone.id, label: S.redstone.name || S.redstone.id, upload: S.redstone.texture, kind: 'block' });
+    if (S.altar) list.push({ id: ns + ':' + S.altar.id, label: S.altar.name || S.altar.id, upload: S.altar.texture, kind: 'block' });
+    S.mobs.forEach(function (m) { if (m.spawnEgg) list.push({ id: ns + ':' + m.id + '_spawn_egg', label: (m.name || m.id) + ' 刷怪蛋', upload: m.texture, kind: 'egg' }); });
+    var seen = {};
+    return list.filter(function (e) { if (seen[e.id]) return false; seen[e.id] = 1; return true; });
+  }
+  function lookupIngredient(id) {
+    id = String(id || '').trim();
+    if (!id) return null;
+    var ours = ourEntries();
+    for (var i = 0; i < ours.length; i++) if (ours[i].id === id) return { id: id, label: ours[i].label, upload: ours[i].upload, ours: true };
+    if (VANILLA_ITEMS[id]) return { id: id, label: VANILLA_ITEMS[id], upload: null, ours: false };
+    if (VANILLA_BLOCKS[id]) return { id: id, label: VANILLA_BLOCKS[id], upload: null, ours: false };
+    var short = id.indexOf(':') >= 0 ? id.split(':')[1] : id;
+    return { id: id, label: (id.indexOf(':') >= 0 ? (id.split(':')[0] === (S.mod.id || 'mymod') ? '模组物品 ' : '') : '') + short, upload: null, ours: false };
+  }
+  function hashHue(str) {
+    var hsh = 0;
+    for (var i = 0; i < str.length; i++) hsh = (hsh * 31 + str.charCodeAt(i)) >>> 0;
+    return hsh % 360;
+  }
+  function swatchNode(id, size) {
+    var info = lookupIngredient(id);
+    var cls = 'ing-swatch';
+    var node = h('span', { class: cls });
+    if (!info) { node.classList.add('empty'); return node; }
+    if (info.upload) {
+      node.appendChild(h('img', { src: info.upload.url, alt: '' }));
+    } else {
+      var hue = hashHue(info.id);
+      node.style.background = 'linear-gradient(135deg, hsl(' + hue + ',62%,52%), hsl(' + ((hue + 40) % 360) + ',60%,34%))';
+      var short = info.label.replace(/^.*\s/, '').replace(/[^\u4e00-\u9fa5a-zA-Z]/g, '').slice(0, 1) || info.id.slice(0, 2).toUpperCase();
+      node.textContent = short;
+    }
+    node.title = info.id + ' · ' + info.label;
+    return node;
+  }
+
+  // ---------------------------------------------------------------- datalists
+  function setDatalist(id, values) {
+    var dl = document.getElementById(id);
+    if (!dl) return;
+    dl.replaceChildren();
+    values.forEach(function (v) {
+      var val = typeof v === 'string' ? v : v.value;
+      var label = typeof v === 'string' ? null : v.label;
+      if (!val) return;
+      dl.appendChild(h('option', { value: val, label: label || null }));
+    });
+  }
+  function updateDatalists() {
+    var ns = S.mod.id || 'mymod';
+    var ing = [];
+    ourEntries().forEach(function (e) { ing.push({ value: e.id, label: e.label }); });
+    Object.keys(VANILLA_ITEMS).forEach(function (id) { ing.push({ value: id, label: VANILLA_ITEMS[id] }); });
+    Object.keys(VANILLA_BLOCKS).forEach(function (id) { ing.push({ value: id, label: VANILLA_BLOCKS[id] }); });
+    setDatalist('dl-items', ing);
+    var blocks = [];
+    S.blocks.forEach(function (b) { blocks.push({ value: ns + ':' + b.id, label: b.name || b.id }); });
+    if (S.container) blocks.push({ value: ns + ':' + S.container.id, label: S.container.name });
+    if (S.redstone) blocks.push({ value: ns + ':' + S.redstone.id, label: S.redstone.name });
+    if (S.altar) blocks.push({ value: ns + ':' + S.altar.id, label: S.altar.name });
+    Object.keys(VANILLA_BLOCKS).forEach(function (id) { blocks.push({ value: id, label: VANILLA_BLOCKS[id] }); });
+    setDatalist('dl-blocks', blocks);
+    var mobs = [];
+    S.mobs.forEach(function (m) { mobs.push({ value: ns + ':' + m.id, label: m.name || m.id }); });
+    Object.keys(VANILLA_MOBS).forEach(function (id) { mobs.push({ value: id, label: VANILLA_MOBS[id] }); });
+    setDatalist('dl-mobs', mobs);
+    var models = [];
+    S.items.forEach(function (it) { models.push('models/item/' + it.id); });
+    S.blocks.forEach(function (b) {
+      models.push('models/block/' + b.id);
+      if (b.shape === 'slab') { models.push('models/block/' + b.id + '_top'); models.push('models/block/' + b.id + '_double'); }
+      if (b.shape === 'stairs') { models.push('models/block/' + b.id + '_inner'); models.push('models/block/' + b.id + '_outer'); }
+    });
+    if (S.redstone) { models.push('models/block/' + S.redstone.id); models.push('models/block/' + S.redstone.id + '_powered'); }
+    if (S.container) models.push('models/block/' + S.container.id);
+    if (S.altar) models.push('models/block/' + S.altar.id);
+    if (S.crop) for (var si = 0; si < 4; si++) models.push('models/block/' + S.crop.id + '_stage' + si);
+    S.mobs.forEach(function (m) { if (m.spawnEgg) models.push('models/item/' + m.id + '_spawn_egg'); });
+    setDatalist('dl-models', models);
+  }
+
+  // ---------------------------------------------------------------- state -> generator config
+  function deriveShaped(cells) {
+    var arr = cells.map(function (c) { return String(c || '').trim(); });
+    var minR = 3, maxR = -1, minC = 3, maxC = -1;
+    for (var i = 0; i < 9; i++) {
+      if (!arr[i]) continue;
+      var r = Math.floor(i / 3), c = i % 3;
+      if (r < minR) minR = r; if (r > maxR) maxR = r;
+      if (c < minC) minC = c; if (c > maxC) maxC = c;
+    }
+    if (maxR < 0) return { pattern: [], key: {}, symbols: {}, mapping: [] };
+    var key = {}, symbols = {}, mapping = [];
+    var nextChar = 65;
+    var pattern = [];
+    for (var rr = minR; rr <= maxR; rr++) {
+      var row = '';
+      for (var cc = minC; cc <= maxC; cc++) {
+        var val = arr[rr * 3 + cc];
+        if (!val) { row += ' '; continue; }
+        if (!symbols[val]) {
+          var ch = String.fromCharCode(nextChar++);
+          symbols[val] = ch;
+          key[ch] = val;
+          mapping.push([ch, val]);
+        }
+        row += symbols[val];
+      }
+      pattern.push(row);
+    }
+    return { pattern: pattern, key: key, symbols: symbols, mapping: mapping };
+  }
+
+  function buildConfig() {
+    var mod = S.mod;
+    var cfg = {
+      mod: {
+        id: String(mod.id || '').trim(), name: String(mod.name || '').trim(), version: String(mod.version || '').trim(), package: String(mod.package || '').trim(),
+        authors: String(mod.authors || '').split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean),
+        description: mod.description || '', license: String(mod.license || '').trim() || 'MIT',
+        icon: mod.icon ? mod.icon.bytes : null
+      },
+      items: S.items.map(function (it) {
+        return {
+          id: String(it.id || '').trim(), name: it.name || '', kind: it.kind, texture: it.texture ? it.texture.bytes : null,
+          stackSize: numOr(it.stackSize, 64), rarity: it.rarity, fireproof: !!it.fireproof,
+          nutrition: numOr(it.nutrition, 4), saturation: numOr(it.saturation, 2), eatSeconds: numOr(it.eatSeconds, 1.6), alwaysEat: !!it.alwaysEat,
+          effects: (it.effects || []).map(function (ef) { return { effect: ef.effect, duration: numOr(ef.duration, 5), amplifier: numOr(ef.amplifier, 0), probability: ef.probability === '' || ef.probability === undefined ? 1 : Number(ef.probability) }; }),
+          toolType: it.toolType, material: it.material,
+          attackDamage: it.attackDamage === '' || it.attackDamage === undefined ? undefined : Number(it.attackDamage),
+          attackSpeed: it.attackSpeed === '' || it.attackSpeed === undefined ? undefined : Number(it.attackSpeed),
+          slot: it.slot, armorMaterial: it.armorMaterial
+        };
+      }),
+      blocks: S.blocks.map(function (b) {
+        return {
+          id: String(b.id || '').trim(), name: b.name || '', shape: b.shape, texture: b.texture ? b.texture.bytes : null,
+          hardness: numOr(b.hardness, 3), resistance: b.resistance === '' || b.resistance === undefined ? numOr(b.hardness, 3) : Number(b.resistance),
+          sound: b.sound, light: numOr(b.light, 0), requiresTool: !!b.requiresTool, toolType: b.toolType, tier: b.tier,
+          drops: { mode: b.drops.mode || 'self', item: String(b.drops.item || '').trim(), count: numOr(b.drops.count, 1) }
+        };
+      }),
+      recipes: S.recipes.map(function (r) {
+        var res = { id: String((r.result && r.result.id) || '').trim(), count: numOr(r.result && r.result.count, 1) };
+        var o = { id: String(r.id || '').trim(), type: r.type, result: res };
+        if (r.type === 'crafting_shaped') {
+          var d = deriveShaped(r.cells || []);
+          o.pattern = d.pattern; o.key = d.key;
+        } else if (r.type === 'crafting_shapeless') {
+          o.ingredients = (r.ingredients || []).map(function (s) { return String(s || '').trim(); }).filter(Boolean);
+        } else if (r.type === 'stonecutting') {
+          o.ingredient = String(r.ingredient || '').trim();
+        } else {
+          o.ingredient = String(r.ingredient || '').trim();
+          if (r.cookingtime !== '' && r.cookingtime !== undefined) o.cookingtime = Number(r.cookingtime);
+          if (r.experience !== '' && r.experience !== undefined) o.experience = Number(r.experience);
+        }
+        if (r.group) o.group = String(r.group).trim();
+        return o;
+      }),
+      mobs: S.mobs.map(function (m) {
+        var ns = m.naturalSpawn || {};
+        return {
+          id: String(m.id || '').trim(), name: m.name || '', model: m.model, behavior: m.behavior, texture: m.texture ? m.texture.bytes : null,
+          health: numOr(m.health, 20), damage: numOr(m.damage, 0), speed: numOr(m.speed, 0.25), followRange: numOr(m.followRange, 16),
+          burnsInSunlight: !!m.burnsInSunlight, size: numOr(m.size, 2),
+          drops: (m.drops || []).filter(function (d) { return d.item && String(d.item).trim(); }).map(function (d) { return { item: String(d.item).trim(), min: numOr(d.min, 1), max: numOr(d.max, 1) }; }),
+          xp: numOr(m.xp, 0), spawnEgg: !!m.spawnEgg,
+          naturalSpawn: { enabled: !!ns.enabled, weight: numOr(ns.weight, 10), minGroup: numOr(ns.minGroup, 1), maxGroup: numOr(ns.maxGroup, 2) }
+        };
+      }),
+      container: S.container ? {
+        id: String(S.container.id || '').trim(), name: S.container.name || '', texture: S.container.texture ? S.container.texture.bytes : null,
+        guiTexture: S.container.guiTexture ? S.container.guiTexture.bytes : null,
+        hardness: numOr(S.container.hardness, 2.5), resistance: numOr(S.container.resistance, 2.5), sound: S.container.sound
+      } : null,
+      redstone: S.redstone ? {
+        id: String(S.redstone.id || '').trim(), name: S.redstone.name || '', texture: S.redstone.texture ? S.redstone.texture.bytes : null,
+        texturePowered: S.redstone.texturePowered ? S.redstone.texturePowered.bytes : null,
+        hardness: numOr(S.redstone.hardness, 3), resistance: numOr(S.redstone.resistance, 3), sound: S.redstone.sound
+      } : null,
+      crop: S.crop ? {
+        id: String(S.crop.id || '').trim(), name: S.crop.name || '', seedsId: String(S.crop.seedsId || '').trim(), seedsName: S.crop.seedsName || '',
+        textures: (S.crop.textures || []).map(function (t) { return t ? t.bytes : null; }),
+        product: String(S.crop.product || '').trim(), hardness: numOr(S.crop.hardness, 0), sound: S.crop.sound
+      } : null,
+      altar: S.altar ? {
+        id: String(S.altar.id || '').trim(), name: S.altar.name || '', texture: S.altar.texture ? S.altar.texture.bytes : null,
+        requiredBlock: String(S.altar.requiredBlock || '').trim(), effect: S.altar.effect, duration: numOr(S.altar.duration, 10), amplifier: numOr(S.altar.amplifier, 0),
+        particle: S.altar.particle, activationSound: S.altar.activationSound,
+        hardness: numOr(S.altar.hardness, 3.5), resistance: numOr(S.altar.resistance, 3.5), sound: S.altar.sound
+      } : null,
+      mixins: {
+        blockBreakSpeed: { enabled: !!S.mixins.blockBreakSpeed.enabled, multiplier: numOr(S.mixins.blockBreakSpeed.multiplier, 2), blocks: (S.mixins.blockBreakSpeed.blocks || []).slice() },
+        itemMaxStack: { enabled: !!S.mixins.itemMaxStack.enabled, items: (S.mixins.itemMaxStack.items || []).filter(function (it) { return it.item && String(it.item).trim(); }).map(function (it) { return { item: String(it.item).trim(), max: numOr(it.max, 64) }; }) },
+        mobMaxHealth: { enabled: !!S.mixins.mobMaxHealth.enabled, multiplier: numOr(S.mixins.mobMaxHealth.multiplier, 2), mobs: (S.mixins.mobMaxHealth.mobs || []).slice() }
+      },
+      customModels: S.customModels.map(function (cm) { return { target: String(cm.target || '').trim(), json: cm.json }; })
+    };
+    return cfg;
+  }
+
+  function migrateNamespace(oldNs, newNs) {
+    if (!oldNs || !newNs || oldNs === newNs) return;
+    function fix(v) {
+      if (typeof v === 'string' && v.indexOf(oldNs + ':') === 0) return newNs + v.slice(oldNs.length);
+      return v;
+    }
+    S.items.forEach(function (it) { (it.effects || []).forEach(function () {}); });
+    S.blocks.forEach(function (b) { if (b.drops && b.drops.item) b.drops.item = fix(b.drops.item); });
+    S.recipes.forEach(function (r) {
+      if (r.cells) r.cells = r.cells.map(fix);
+      if (r.ingredients) r.ingredients = r.ingredients.map(fix);
+      if (r.ingredient) r.ingredient = fix(r.ingredient);
+      if (r.result && r.result.id) r.result.id = fix(r.result.id);
+    });
+    S.mobs.forEach(function (m) { (m.drops || []).forEach(function (d) { d.item = fix(d.item); }); });
+    if (S.crop) S.crop.product = fix(S.crop.product);
+    if (S.altar) S.altar.requiredBlock = fix(S.altar.requiredBlock);
+    S.customModels.forEach(function (cm) {});
+  }
+
+  // ---------------------------------------------------------------- sections & counts
+  var SECTIONS = [
+    { id: 'info', num: '01', label: '模组信息' },
+    { id: 'version', num: '02', label: '游戏版本' },
+    { id: 'items', num: '03', label: '物品', count: function () { return S.items.length; } },
+    { id: 'blocks', num: '04', label: '方块', count: function () { return S.blocks.length; } },
+    { id: 'recipes', num: '05', label: '配方', count: function () { return S.recipes.length; } },
+    { id: 'mobs', num: '06', label: '生物', count: function () { return S.mobs.length; } },
+    { id: 'special', num: '07', label: '特殊方块', count: function () { return specialCount(); } },
+    { id: 'mixins', num: '08', label: '原版 Mixin', count: function () { return enabledMixinCount(); } },
+    { id: 'models', num: '09', label: '模型覆盖', count: function () { return S.customModels.length; } },
+    { id: 'export', num: '10', label: '生成导出' }
+  ];
+  function specialCount() { return [S.container, S.redstone, S.crop, S.altar].filter(Boolean).length; }
+  function enabledMixinCount() {
+    var n = 0;
+    if (S.mixins.blockBreakSpeed.enabled) n++;
+    if (S.mixins.itemMaxStack.enabled) n++;
+    if (S.mixins.mobMaxHealth.enabled) n++;
+    return n;
+  }
+
+  function sectionShell(id, num, title, desc, actions) {
+    var sec = h('section', { class: 'panel', id: 'sec-' + id });
+    var head = h('div', { class: 'sec-head' },
+      h('div', { class: 'sec-badge', text: num }),
+      h('div', { class: 'sec-title-wrap' }, h('h2', { text: title }), h('p', { text: desc })),
+      actions ? h('div', { class: 'sec-actions' }, actions) : null);
+    sec.appendChild(head);
+    return sec;
+  }
+
+  // list containers and render registration
+  var itemListEl, blockListEl, recipeListEl, mobListEl, specialListEl, modelListEl, mixinEls = {};
+
+  function renderItems() {
+    if (!itemListEl) return;
+    itemListEl.replaceChildren();
+    if (!S.items.length) {
+      itemListEl.appendChild(emptyState('还没有物品。添加基础材料、食物、工具武器或盔甲，材质请准备 16×16 或 32×32 的 PNG。', '+', '添加第一个物品', function () { addItem(); }));
+    } else {
+      S.items.forEach(function (it) { itemListEl.appendChild(itemCard(it)); });
+    }
+    updateCounts();
+  }
+  function addItem() {
+    var it = {
+      _key: nk(), id: nextId('item'), name: '新物品', kind: 'basic', texture: null, stackSize: 64, rarity: 'common', fireproof: false,
+      nutrition: 4, saturation: 2.0, eatSeconds: 1.6, alwaysEat: false, effects: [], toolType: 'sword', material: 'iron',
+      attackDamage: '', attackSpeed: '', slot: 'helmet', armorMaterial: 'iron'
+    };
+    S.items.push(it);
+    openCards[it._key] = true;
+    renderItems();
+    refreshStructure();
+    var el = document.getElementById('sec-items');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function deleteItem(idx) {
+    S.items.splice(idx, 1);
+    renderItems();
+    refreshStructure();
+    toast('已删除物品');
+  }
+  function duplicateItem(idx) {
+    var src = S.items[idx];
+    var copy = JSON.parse(JSON.stringify(src));
+    copy._key = nk();
+    copy.id = nextId(src.id + '_copy');
+    copy.name = (src.name || src.id) + ' 副本';
+    if (src.effects) src.effects.forEach(function (ef, i) { copy.effects[i]._key = nk(); });
+    S.items.splice(idx + 1, 0, copy);
+    openCards[copy._key] = true;
+    renderItems();
+    refreshStructure();
+  }
+
+  function itemCard(it) {
+    var idx = S.items.indexOf(it);
+    var kind = it.kind || 'basic';
+    var body = h('div');
+    var topGrid = h('div', { class: 'grid3' },
+      textField('物品 ID', it, 'id', { placeholder: 'ruby', hint: '小写字母/数字/下划线，全局唯一' }),
+      textField('显示名称', it, 'name', { placeholder: '红宝石' }),
+      selectField('物品类别', it, 'kind', ITEM_KINDS, { onChange: function () { renderItems(); refreshStructure(); } }));
+    body.appendChild(topGrid);
+    var secondGrid = h('div', { class: 'grid2', style: 'margin-top:12px' });
+    secondGrid.appendChild(texturePicker({
+      label: '物品材质', upload: it.texture, required: true, hint: '仅支持 PNG；建议 16×16 或 32×32 正方形像素贴图',
+      onChange: function (u) { it.texture = u; renderItems(); refreshStructure(); }
+    }));
+    var optsWrap = h('div', { class: 'grid2' });
+    secondGrid.appendChild(optsWrap);
+    body.appendChild(secondGrid);
+
+    if (kind === 'basic' || kind === 'food') {
+      optsWrap.appendChild(numField('最大堆叠', it, 'stackSize', { min: 1, max: 64 }));
+      optsWrap.appendChild(selectField('稀有度', it, 'rarity', RARITY_OPTS));
+      optsWrap.appendChild(h('div', { class: 'check-row no-pad', style: 'align-items:center;padding-top:0' },
+        checkField('防火（不掉入岩浆）', it.fireproof, function (v) { it.fireproof = v; })));
+    }
+    if (kind === 'food') {
+      body.appendChild(h('div', { class: 'subhead', text: '食物属性' }));
+      var fg = h('div', { class: 'grid4' },
+        numField('饱食度', it, 'nutrition', { min: 0, max: 20, hint: '恢复饥饿值 0-20' }),
+        numField('饱和度', it, 'saturation', { min: 0, max: 20, step: '0.1' }),
+        numField('食用时间（秒）', it, 'eatSeconds', { min: 0.1, max: 10, step: '0.1', placeholder: '1.6' }),
+        h('div', { class: 'check-row', style: 'align-items:flex-end' }, checkField('随时可吃（不饿也能吃）', it.alwaysEat, function (v) { it.alwaysEat = v; })));
+      body.appendChild(fg);
+      body.appendChild(h('div', { class: 'subhead', text: '食用后状态效果' }));
+      var fxBox = h('div');
+      body.appendChild(fxBox);
+      function renderFx() {
+        fxBox.replaceChildren();
+        if (!it.effects || !it.effects.length) fxBox.appendChild(h('div', { class: 'dyn-empty', text: '未添加状态效果，食用后只恢复饱食度。' }));
+        else {
+          var dl = h('div', { class: 'dyn-list' });
+          it.effects.forEach(function (ef, ei) {
+            var row = h('div', { class: 'dyn-row' },
+              selectField('效果', ef, 'effect', EFFECTS),
+              numField('持续时间（秒）', ef, 'duration', { min: 0.1, step: '0.5' }),
+              numField('等级（0 = I 级）', ef, 'amplifier', { min: 0, max: 4 }),
+              numField('触发概率（0-1）', ef, 'probability', { min: 0, max: 1, step: '0.05', placeholder: '1' }),
+              h('button', { class: 'btn tiny danger row-del', type: 'button', text: '删除', onclick: function () { it.effects.splice(ei, 1); renderFx(); schedulePreview(); } }));
+            dl.appendChild(row);
+          });
+          fxBox.appendChild(dl);
+        }
+        fxBox.appendChild(h('button', { class: 'btn small', type: 'button', style: 'margin-top:8px', text: '+ 添加状态效果', onclick: function () {
+          it.effects = it.effects || [];
+          it.effects.push({ effect: 'regeneration', duration: 5, amplifier: 0, probability: 1 });
+          renderFx(); schedulePreview();
+        } }));
+      }
+      renderFx();
+    }
+    if (kind === 'tool') {
+      body.appendChild(h('div', { class: 'subhead', text: '工具 / 武器属性' }));
+      body.appendChild(h('div', { class: 'grid4' },
+        selectField('工具类型', it, 'toolType', TOOL_TYPE_OPTS),
+        selectField('材质等级', it, 'material', TOOL_MAT_OPTS),
+        numField('攻击伤害（留空用默认）', it, 'attackDamage', { step: '0.5', placeholder: '按类型默认' }),
+        numField('攻击速度（留空用默认）', it, 'attackSpeed', { step: '0.1', placeholder: '按类型默认' })));
+      body.appendChild(h('div', { class: 'note', text: '攻击伤害 / 速度留空时使用该工具类型的原版默认值（剑 3 / -2.4，镐 1 / -2.8，斧 5 / -3.0，锹 1.5 / -3.0，锄 -2 / -3.0），数值为附加在材质基础值之上的部分。' }));
+      var tg = h('div', { class: 'grid2', style: 'margin-top:10px' },
+        selectField('稀有度', it, 'rarity', RARITY_OPTS),
+        h('div', { class: 'check-row no-pad', style: 'align-self:end;padding-bottom:6px' }, checkField('防火（不掉入岩浆）', it.fireproof, function (v) { it.fireproof = v; })));
+      body.appendChild(tg);
+    }
+    if (kind === 'armor') {
+      body.appendChild(h('div', { class: 'subhead', text: '盔甲属性' }));
+      body.appendChild(h('div', { class: 'grid3' },
+        selectField('装备部位', it, 'slot', ARMOR_SLOT_OPTS),
+        selectField('盔甲材质', it, 'armorMaterial', ARMOR_MAT_OPTS),
+        selectField('稀有度', it, 'rarity', RARITY_OPTS)));
+      body.appendChild(h('div', { class: 'check-row no-pad', style: 'margin-top:8px' }, checkField('防火（不掉入岩浆）', it.fireproof, function (v) { it.fireproof = v; })));
+      body.appendChild(h('div', { class: 'note', text: '盔甲外观使用你上传的物品材质，防御值与耐久由所选盔甲材质决定。' }));
+    }
+
+    return card(it._key, {
+      iconUpload: it.texture, glyph: String(it.name || '?').slice(0, 1),
+      title: it.name || it.id, sub: (S.mod.id || 'mymod') + ':' + it.id,
+      tags: [['item', 'green'], [(ITEM_KINDS.filter(function (k) { return k.value === kind; })[0] || { label: kind }).label.split('（')[0], '']],
+      actions: [iconButton('复制', '复制物品', function () { duplicateItem(idx); }), iconButton('删除', '删除物品', function () { deleteItem(idx); }, 'danger')],
+      body: body
+    });
+  }
+
+  // ---------------------------------------------------------------- blocks
+  function renderBlocks() {
+    if (!blockListEl) return;
+    blockListEl.replaceChildren();
+    if (!S.blocks.length) {
+      blockListEl.appendChild(emptyState('还没有方块。支持完整立方体、十字花草、台阶、楼梯四种形状，可设置硬度、抗爆、音效、亮度与掉落。', '▣', '添加第一个方块', function () { addBlock(); }));
+    } else {
+      S.blocks.forEach(function (b) { blockListEl.appendChild(blockCard(b)); });
+    }
+    updateCounts();
+  }
+  function addBlock() {
+    var b = { _key: nk(), id: nextId('block'), name: '新方块', shape: 'cube_all', texture: null, hardness: 3, resistance: 3, sound: 'stone', light: 0, requiresTool: false, toolType: 'pickaxe', tier: 'none', drops: { mode: 'self', item: '', count: 1 } };
+    S.blocks.push(b);
+    openCards[b._key] = true;
+    renderBlocks();
+    refreshStructure();
+    var el = document.getElementById('sec-blocks');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function blockCard(b) {
+    var idx = S.blocks.indexOf(b);
+    var body = h('div');
+    body.appendChild(h('div', { class: 'grid4' },
+      textField('方块 ID', b, 'id', { placeholder: 'ruby_block', hint: '方块与方块物品共用同名 ID' }),
+      textField('显示名称', b, 'name', { placeholder: '红宝石块' }),
+      selectField('方块形状', b, 'shape', BLOCK_SHAPES, { onChange: function () { renderBlocks(); refreshStructure(); } }),
+      selectField('放置音效', b, 'sound', SOUND_OPTS)));
+    var shapeNote = b.shape === 'cube_all' ? '完整立方体，六面使用同一材质。' : b.shape === 'cross' ? '十字交叉模型，无碰撞，适合花草。' : b.shape === 'slab' ? '台阶：放置时可合并为双层，掉落规则按双层数量处理。' : '楼梯：自带 40 种朝向/拐角状态，使用原版楼梯模型。';
+    var second = h('div', { class: 'grid2', style: 'margin-top:12px' },
+      texturePicker({ label: '方块材质', upload: b.texture, required: true, hint: '仅支持 PNG；建议 16×16 或 32×32（楼梯/台阶将复用同一张贴图）', onChange: function (u) { b.texture = u; renderBlocks(); refreshStructure(); } }),
+      h('div', { class: 'grid2' },
+        numField('硬度', b, 'hardness', { min: 0, step: '0.5', hint: '影响挖掘时间' }),
+        numField('抗爆性', b, 'resistance', { min: 0, step: '0.5', hint: '留空 = 与硬度相同' }),
+        numField('亮度等级', b, 'light', { min: 0, max: 15, hint: '0 = 不发光，15 = 最亮' }),
+        h('div', { class: 'field' }, h('label', { class: 'lbl', text: '形状说明' }), h('div', { class: 'hint', style: 'padding-top:6px', text: shapeNote }))));
+    body.appendChild(second);
+    body.appendChild(h('div', { class: 'subhead', text: '工具与采集' }));
+    body.appendChild(h('div', { class: 'grid4' },
+      h('div', { class: 'check-row', style: 'padding-top:0' }, checkField('需要正确工具才掉落', b.requiresTool, function (v) { b.requiresTool = v; updateDropsVisibility(); })),
+      selectField('适用工具类型', b, 'toolType', TOOL_TAG_OPTS, { hint: '自动写入 mineable 标签' }),
+      selectField('最低工具等级', b, 'tier', TIER_OPTS, { hint: '写入 needs_*_tool 标签' })));
+    body.appendChild(h('div', { class: 'subhead', text: '掉落设置' }));
+    var dropWrap = h('div');
+    body.appendChild(dropWrap);
+    function updateDropsVisibility() {
+      dropWrap.replaceChildren();
+      var dr = b.drops || (b.drops = { mode: 'self', item: '', count: 1 });
+      var row = h('div', { class: 'grid3' });
+      row.appendChild(selectField('掉落模式', dr, 'mode', DROP_MODE_OPTS, { onChange: function () { updateDropsVisibility(); } }));
+      if (dr.mode !== 'none') {
+        row.appendChild(numField('掉落数量', dr, 'count', { min: 1, max: 64 }));
+      }
+      if (dr.mode === 'item') {
+        row.appendChild(textField('掉落物品 ID', dr, 'item', { list: 'dl-items', placeholder: 'modid:ruby 或 minecraft:diamond', hint: '支持原版或本模组物品' }));
+      } else if (dr.mode === 'self') {
+        row.appendChild(h('div', { class: 'field' }, h('label', { class: 'lbl', text: '提示' }), h('div', { class: 'hint', style: 'padding-top:8px', text: '默认掉落方块自身（' + (S.mod.id || 'mymod') + ':' + b.id + '）' })));
+      }
+      dropWrap.appendChild(row);
+      if (b.requiresTool) {
+        dropWrap.appendChild(h('div', { class: 'note', text: '已启用 requiresCorrectToolForDrops：必须使用「' + (TOOL_TAG_OPTS.filter(function (o) { return o.value === b.toolType; })[0] || { label: b.toolType }).label + '」且在 ' + (TIER_OPTS.filter(function (o) { return o.value === b.tier; })[0] || { label: b.tier }).label + ' 以上采集，否则不掉落。' }));
+      }
+    }
+    updateDropsVisibility();
+
+    return card(b._key, {
+      iconUpload: b.texture, glyph: '▣', title: b.name || b.id, sub: (S.mod.id || 'mymod') + ':' + b.id,
+      tags: [[(BLOCK_SHAPES.filter(function (s) { return s.value === b.shape; })[0] || { label: b.shape }).label.split(' ')[0], ''], b.requiresTool ? ['需工具', 'gold'] : null],
+      actions: [iconButton('复制', '复制方块', function () {
+        var copy = JSON.parse(JSON.stringify(b)); copy._key = nk(); copy.id = nextId(b.id + '_copy'); copy.name = (b.name || b.id) + ' 副本';
+        S.blocks.splice(idx + 1, 0, copy); openCards[copy._key] = true; renderBlocks(); refreshStructure();
+      }), iconButton('删除', '删除方块', function () { S.blocks.splice(idx, 1); renderBlocks(); refreshStructure(); toast('已删除方块'); }, 'danger')],
+      body: body
+    });
+  }
+
+  // ---------------------------------------------------------------- recipes
+  function newRecipe() {
+    return {
+      _key: nk(), id: nextRecipeId('new_recipe'), type: 'crafting_shaped',
+      cells: ['', '', '', '', '', '', '', '', ''], ingredients: [''], ingredient: '',
+      result: { id: '', count: 1 }, cookingtime: '', experience: '', group: ''
+    };
+  }
+  function renderRecipes() {
+    if (!recipeListEl) return;
+    recipeListEl.replaceChildren();
+    if (!S.recipes.length) {
+      recipeListEl.appendChild(emptyState('还没有配方。支持有序合成（3×3 网格）、无序合成、熔炼、高炉、烟熏炉、切石机，产物可为本模组或原版物品。', '合', '添加第一个配方', function () { addRecipe(); }));
+    } else {
+      S.recipes.forEach(function (r) { recipeListEl.appendChild(recipeCard(r)); });
+    }
+    updateCounts();
+  }
+  function addRecipe() {
+    var r = newRecipe();
+    S.recipes.push(r);
+    openCards[r._key] = true;
+    renderRecipes();
+    refreshStructure();
+    var el = document.getElementById('sec-recipes');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function recipeCard(r) {
+    var idx = S.recipes.indexOf(r);
+    if (!Array.isArray(r.cells) || r.cells.length !== 9) r.cells = ['', '', '', '', '', '', '', '', ''];
+    if (!Array.isArray(r.ingredients) || !r.ingredients.length) r.ingredients = [''];
+    var body = h('div');
+    var typeLabel = RECIPE_TYPE_LABEL[r.type] || r.type;
+
+    var typeRow = h('div', { class: 'recipe-type-row' });
+    RECIPE_TYPES.forEach(function (t) {
+      typeRow.appendChild(h('button', {
+        class: 'type-btn' + (r.type === t.value ? ' active' : ''), type: 'button', text: t.label,
+        onclick: function () { if (r.type !== t.value) { r.type = t.value; renderRecipes(); schedulePreview(); } }
+      }));
+    });
+    body.appendChild(typeRow);
+
+    var paintResult = null;
+    body.appendChild(h('div', { class: 'grid4' },
+      textField('配方 ID', r, 'id', { hint: '小写字母/数字/下划线，同类配方内唯一' }),
+      textField('产物 ID', r.result, 'id', { list: 'dl-items', placeholder: 'modid:ruby 或 minecraft:apple', onInput: function () { if (paintResult) paintResult(); } }),
+      numField('产物数量', r.result, 'count', { min: 1, max: 64, onInput: function () { if (paintResult) paintResult(); } }),
+      textField('分组 group（可选）', r, 'group', { placeholder: '留空即可', hint: '相同分组在配方书中归类' })));
+
+    if (r.type === 'crafting_shaped') {
+      var grid = h('div', { class: 'craft-grid' });
+      var cellBtns = [];
+      for (var ci = 0; ci < 9; ci++) {
+        (function (pos) {
+          var b = h('button', { class: 'craft-cell', type: 'button', title: '第 ' + (Math.floor(pos / 3) + 1) + ' 行 第 ' + (pos % 3 + 1) + ' 列 · 左键选中，右键清除' });
+          b.addEventListener('click', function () { selectedCraftCell = pos; syncActive(); paintCells(); });
+          b.addEventListener('contextmenu', function (e) {
+            e.preventDefault();
+            r.cells[pos] = '';
+            paintCells();
+            if (selectedCraftCell === pos) syncActive();
+            schedulePreview();
+          });
+          cellBtns.push(b);
+          grid.appendChild(b);
+        })(ci);
+      }
+      var resultCell = h('div', { class: 'craft-cell' });
+      var resultCount = h('div', { class: 'result-count' });
+      var resultLabel = h('div', { class: 'slot-label', text: '产物' });
+      var resultBox = h('div', { class: 'craft-result' }, resultLabel, resultCell, resultCount);
+      var gridPanel = h('div', { class: 'craft-grid-panel' }, grid);
+      var craftWrap = h('div', { class: 'craft-wrap' }, gridPanel, h('div', { class: 'craft-arrow', text: '→' }), resultBox);
+
+      var activeLabel = h('span', { class: 'lbl', text: '当前格 (1,1)' });
+      var activeCurrent = h('span', { class: 'ing-current' });
+      var activeInput = h('input', { type: 'text', list: 'dl-items', placeholder: '输入材料 ID，如 minecraft:stick 或 modid:ruby', spellcheck: 'false', autocomplete: 'off' });
+      activeInput.addEventListener('input', function () {
+        r.cells[selectedCraftCell] = activeInput.value;
+        paintCells();
+        schedulePreview();
+      });
+      var activeBar = h('div', { class: 'ing-active-bar' },
+        activeLabel, activeCurrent, activeInput,
+        h('button', { class: 'btn tiny ghost', type: 'button', text: '清空当前格', onclick: function () { r.cells[selectedCraftCell] = ''; syncActive(); paintCells(); schedulePreview(); } }),
+        h('button', { class: 'btn tiny danger', type: 'button', text: '清空全部', onclick: function () { r.cells = ['', '', '', '', '', '', '', '', '']; syncActive(); paintCells(); schedulePreview(); } }));
+
+      var paletteData = [];
+      ourEntries().forEach(function (e) { paletteData.push({ id: e.id, label: e.label + '（本模组）' }); });
+      Object.keys(VANILLA_ITEMS).slice(0, 18).forEach(function (id) { paletteData.push({ id: id, label: VANILLA_ITEMS[id] }); });
+      var paletteBtns = {};
+      var palette = h('div', { class: 'palette' });
+      paletteData.forEach(function (p) {
+        var b = h('button', { class: 'pal-btn', type: 'button', title: p.id, onclick: function () {
+          r.cells[selectedCraftCell] = p.id;
+          syncActive();
+          paintCells();
+          schedulePreview();
+        } }, swatchNode(p.id), h('span', { text: p.label }));
+        paletteBtns[p.id] = b;
+        palette.appendChild(b);
+      });
+
+      var patternEl = h('div', { class: 'pattern-preview' });
+
+      function syncActive() {
+        var row = Math.floor(selectedCraftCell / 3) + 1, col = selectedCraftCell % 3 + 1;
+        activeLabel.textContent = '当前格 (' + row + ',' + col + ')';
+        activeCurrent.replaceChildren();
+        var val = r.cells[selectedCraftCell] || '';
+        if (val.trim()) {
+          activeCurrent.appendChild(swatchNode(val));
+          activeCurrent.appendChild(h('span', { text: val }));
+        } else {
+          activeCurrent.appendChild(swatchNode('', 18));
+          activeCurrent.appendChild(h('span', { text: '空' }));
+        }
+        activeInput.value = val;
+      }
+      function paintResult() {
+        var val = String(r.result.id || '').trim();
+        resultCell.replaceChildren();
+        if (val) resultCell.appendChild(swatchNode(val));
+        resultCount.textContent = '× ' + numOr(r.result.count, 1);
+        resultLabel.textContent = val ? (lookupIngredient(val) || { label: val }).label : '产物（未设置）';
+      }
+      paintResult = paintResult;
+      function paintCells() {
+        var d = deriveShaped(r.cells);
+        for (var i = 0; i < 9; i++) {
+          var cell = cellBtns[i];
+          cell.classList.toggle('active', i === selectedCraftCell);
+          cell.replaceChildren();
+          var val = r.cells[i];
+          if (val && val.trim()) {
+            cell.appendChild(swatchNode(val));
+            cell.appendChild(h('span', { class: 'cell-symbol', text: d.symbols[val] || '?' }));
+          }
+        }
+        Object.keys(paletteBtns).forEach(function (k) { paletteBtns[k].classList.toggle('active', k === (r.cells[selectedCraftCell] || '')); });
+        paintResult();
+        patternEl.replaceChildren();
+        if (!d.pattern.length) {
+          patternEl.appendChild(h('span', { text: '尚未放置材料 · 选中格子后输入材料 ID，或点击下方材料快速填充' }));
+        } else {
+          patternEl.appendChild(h('b', { text: 'pattern  ' }));
+          patternEl.appendChild(document.createTextNode(JSON.stringify(d.pattern)));
+          patternEl.appendChild(document.createTextNode('\nkey      '));
+          patternEl.appendChild(document.createTextNode(JSON.stringify(d.key)));
+          d.mapping.forEach(function (m) {
+            patternEl.appendChild(document.createTextNode('\n  '));
+            patternEl.appendChild(h('b', { text: m[0] }));
+            patternEl.appendChild(document.createTextNode(' = ' + m[1] + '  (' + (lookupIngredient(m[1]) || { label: '未知物品' }).label + ')'));
+          });
+        }
+      }
+
+      body.appendChild(h('div', { class: 'subhead', text: '合成网格（点击格子后在下方输入材料，右键清除）' }));
+      body.appendChild(craftWrap);
+      body.appendChild(activeBar);
+      body.appendChild(h('div', { class: 'subhead', text: '快速选择材料' }));
+      body.appendChild(palette);
+      body.appendChild(patternEl);
+      syncActive();
+      paintCells();
+    } else if (r.type === 'crafting_shapeless') {
+      body.appendChild(h('div', { class: 'subhead', text: '无序合成材料（顺序无关，至少 1 个）' }));
+      var ingBox = h('div');
+      var paintIngredients = function () {
+        ingBox.replaceChildren();
+        var dl = h('div', { class: 'dyn-list' });
+        r.ingredients.forEach(function (v, i2) {
+          var input = h('input', { type: 'text', value: v || '', list: 'dl-items', placeholder: '输入或选择材料 ID，如 minecraft:stick', spellcheck: 'false', autocomplete: 'off' });
+          input.addEventListener('input', function () { r.ingredients[i2] = input.value; schedulePreview(); });
+          dl.appendChild(h('div', { class: 'dyn-row' },
+            h('div', { class: 'field' }, h('label', { class: 'lbl', text: '材料 ' + (i2 + 1) }), input),
+            h('button', { class: 'btn tiny danger row-del', type: 'button', text: '删除', onclick: function () {
+              r.ingredients.splice(i2, 1);
+              if (!r.ingredients.length) r.ingredients.push('');
+              paintIngredients(); schedulePreview();
+            } })));
+        });
+        ingBox.appendChild(dl);
+        ingBox.appendChild(h('button', { class: 'btn small', type: 'button', style: 'margin-top:8px', text: '+ 添加无序材料', onclick: function () { r.ingredients.push(''); paintIngredients(); schedulePreview(); } }));
+      };
+      paintIngredients();
+      body.appendChild(ingBox);
+    } else if (r.type === 'stonecutting') {
+      body.appendChild(h('div', { class: 'subhead', text: '切石机输入' }));
+      var scInput = h('input', { type: 'text', value: r.ingredient || '', list: 'dl-items', placeholder: 'modid:ruby_block 或 minecraft:stone', spellcheck: 'false', autocomplete: 'off' });
+      scInput.addEventListener('input', function () { r.ingredient = scInput.value; schedulePreview(); });
+      body.appendChild(h('div', { class: 'field', style: 'max-width:460px' },
+        h('label', { class: 'lbl', text: '输入材料' }), scInput,
+        h('div', { class: 'hint', text: '切石机无需燃料，直接按比例产出右侧产物与数量（1 个输入可兑换多份产物）。' })));
+    } else {
+      var isSmelt = r.type === 'smelting';
+      body.appendChild(h('div', { class: 'subhead', text: typeLabel + '输入与时间' }));
+      var ingInput = h('input', { type: 'text', value: r.ingredient || '', list: 'dl-items', placeholder: 'modid:ruby_ore 或 minecraft:raw_iron', spellcheck: 'false', autocomplete: 'off' });
+      ingInput.addEventListener('input', function () { r.ingredient = ingInput.value; schedulePreview(); });
+      body.appendChild(h('div', { class: 'grid3' },
+        h('div', { class: 'field' }, h('label', { class: 'lbl', text: '输入材料' }), ingInput),
+        numField('烹饪时间（刻 tick）', r, 'cookingtime', { min: 1, step: '20', placeholder: isSmelt ? '200' : '100', hint: isSmelt ? '默认 200 刻（10 秒）' : '默认 100 刻（5 秒）' }),
+        numField('经验值', r, 'experience', { min: 0, step: '0.1', placeholder: '0.7', hint: '取出产物时给予的经验' })));
+      body.appendChild(h('div', { class: 'note', text: isSmelt ? '熔炼配方写入 data/<ns>/recipe/<id>.json（type: minecraft:smelting），使用原版熔炉烧制。' : '配方类型为 minecraft:' + r.type + '，分别在' + (r.type === 'blasting' ? '高炉' : '烟熏炉') + '中加工，速度约为熔炉的 2 倍。' }));
+    }
+
+    var resultInfo = lookupIngredient(r.result && r.result.id);
+    return card(r._key, {
+      glyph: '合',
+      title: (r.result && r.result.id) ? ((resultInfo && resultInfo.label) || r.result.id) + (numOr(r.result.count, 1) > 1 ? ' ×' + numOr(r.result.count, 1) : '') : '未设置产物',
+      sub: (S.mod.id || 'mymod') + ':' + r.id + ' · ' + typeLabel,
+      tags: [[typeLabel, 'gold']],
+      actions: [
+        iconButton('复制', '复制配方', function () {
+          var copy = JSON.parse(JSON.stringify(r));
+          copy._key = nk(); copy.id = nextRecipeId(r.id + '_copy');
+          S.recipes.splice(idx + 1, 0, copy);
+          openCards[copy._key] = true;
+          renderRecipes(); refreshStructure();
+        }),
+        iconButton('删除', '删除配方', function () {
+          S.recipes.splice(idx, 1); renderRecipes(); refreshStructure(); toast('已删除配方');
+        }, 'danger')
+      ],
+      body: body
+    });
+  }
+
+  // ---------------------------------------------------------------- mobs
+  function renderMobs() {
+    if (!mobListEl) return;
+    mobListEl.replaceChildren();
+    if (!S.mobs.length) {
+      mobListEl.appendChild(emptyState('还没有生物。内置人形（64×64 皮肤，复用原版人形动作）与方块生物两种模板，支持敌对近战 / 被动逃跑、掉落与自然生成。', '怪', '添加第一个生物', function () { addMob(); }));
+    } else {
+      S.mobs.forEach(function (m) { mobListEl.appendChild(mobCard(m)); });
+    }
+    updateCounts();
+  }
+  function newMob() {
+    return {
+      _key: nk(), id: nextId('mob'), name: '新生物', model: 'humanoid', behavior: 'hostile', texture: null,
+      health: 20, damage: 3, speed: 0.25, followRange: 16, burnsInSunlight: false, size: 2,
+      drops: [], xp: 5, spawnEgg: true, naturalSpawn: { enabled: false, weight: 10, minGroup: 1, maxGroup: 3 }
+    };
+  }
+  function addMob() {
+    var m = newMob();
+    S.mobs.push(m);
+    openCards[m._key] = true;
+    renderMobs();
+    refreshStructure();
+    var el = document.getElementById('sec-mobs');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function mobCard(m) {
+    var idx = S.mobs.indexOf(m);
+    if (!m.naturalSpawn) m.naturalSpawn = { enabled: false, weight: 10, minGroup: 1, maxGroup: 2 };
+    if (!Array.isArray(m.drops)) m.drops = [];
+    var body = h('div');
+    var modelLabel = m.model === 'cube' ? '方块生物' : '人形';
+    var behaviorLabel = m.behavior === 'hostile' ? '敌对' : '被动';
+
+    body.appendChild(h('div', { class: 'grid4' },
+      textField('生物 ID', m, 'id', { placeholder: 'ruby_zombie', hint: '实体 ID，小写字母/数字/下划线' }),
+      textField('显示名称', m, 'name', { placeholder: '红宝石僵尸' }),
+      selectField('实体模型模板', m, 'model', [{ value: 'humanoid', label: '人形 humanoid（64×64 皮肤）' }, { value: 'cube', label: '方块生物 cube（单个立方体）' }], {
+        onChange: function () { renderMobs(); refreshStructure(); }
+      }),
+      selectField('行为模式', m, 'behavior', [{ value: 'hostile', label: '敌对 hostile（近战攻击玩家）' }, { value: 'passive', label: '被动 passive（受伤逃跑）' }], {
+        onChange: function () { renderMobs(); refreshStructure(); }
+      })));
+
+    var second = h('div', { class: 'grid2', style: 'margin-top:12px' });
+    second.appendChild(texturePicker({
+      label: '生物材质', upload: m.texture, required: true,
+      hint: m.model === 'cube' ? '仅支持 PNG；方块生物建议 16×16 或 32×32 的纯色/表情贴图' : '仅支持 PNG；人形请上传 64×64 的皮肤布局贴图（Standing 姿势）',
+      onChange: function (u) { m.texture = u; renderMobs(); refreshStructure(); }
+    }));
+    var statsBox = h('div', { class: 'grid2' },
+      numField('最大生命值', m, 'health', { min: 1, step: '1', hint: '20 = 玩家生命值基准' }),
+      numField('移动速度', m, 'speed', { min: 0.01, max: 2, step: '0.01', hint: '原版僵尸约 0.23，玩家约 0.1' }),
+      numField('攻击伤害', m, 'damage', { min: 0, step: '0.5', hint: m.behavior === 'passive' ? '被动生物不会攻击，此值不会生效' : '每次近战攻击造成的伤害' }),
+      m.model === 'cube'
+        ? numField('立方体尺寸', m, 'size', { min: 1, max: 8, hint: '1-8，影响碰撞箱大小与移动方式' })
+        : numField('跟随距离', m, 'followRange', { min: 1, step: '1', hint: '发现/追击玩家的距离（格）' }));
+    second.appendChild(statsBox);
+    body.appendChild(second);
+
+    var checks = h('div', { class: 'inline-row', style: 'margin-top:12px' });
+    checks.appendChild(checkField('生成刷怪蛋', m.spawnEgg, function (v) { m.spawnEgg = v; refreshStructure(); }));
+    if (m.model === 'humanoid' && m.behavior === 'hostile') {
+      checks.appendChild(checkField('阳光直射下燃烧', m.burnsInSunlight, function (v) { m.burnsInSunlight = v; }));
+    } else if (m.model === 'cube' && m.behavior === 'hostile') {
+      checks.appendChild(h('span', { class: 'hint', text: '方块生物不会在阳光下燃烧。' }));
+    }
+    body.appendChild(checks);
+    if (m.behavior === 'passive') body.appendChild(h('div', { class: 'note', text: '被动生物：不会主动攻击玩家，受到伤害后会以更快速度逃跑；生命值与移动速度生效。' }));
+
+    body.appendChild(h('div', { class: 'subhead', text: '死亡掉落与经验' }));
+    var dropsBox = h('div');
+    function paintDrops() {
+      dropsBox.replaceChildren();
+      var dl = h('div', { class: 'dyn-list' });
+      if (!m.drops.length) dl.appendChild(h('div', { class: 'dyn-empty', text: '未设置掉落物，击杀后只给经验。' }));
+      m.drops.forEach(function (d, di) {
+        var itemInput = h('input', { type: 'text', value: d.item || '', list: 'dl-items', placeholder: 'modid:ruby 或 minecraft:rotten_flesh', spellcheck: 'false', autocomplete: 'off' });
+        itemInput.addEventListener('input', function () { d.item = itemInput.value; schedulePreview(); });
+        var minInput = h('input', { type: 'number', value: d.min === undefined ? 1 : d.min, min: 1, max: 64, step: 1 });
+        minInput.addEventListener('input', function () { d.min = minInput.value === '' ? '' : Number(minInput.value); schedulePreview(); });
+        var maxInput = h('input', { type: 'number', value: d.max === undefined ? 1 : d.max, min: 1, max: 64, step: 1 });
+        maxInput.addEventListener('input', function () { d.max = maxInput.value === '' ? '' : Number(maxInput.value); schedulePreview(); });
+        dl.appendChild(h('div', { class: 'dyn-row' },
+          h('div', { class: 'field', style: 'flex:2 1 180px' }, h('label', { class: 'lbl', text: '掉落物品 ' + (di + 1) }), itemInput),
+          h('div', { class: 'field' }, h('label', { class: 'lbl', text: '最少' }), minInput),
+          h('div', { class: 'field' }, h('label', { class: 'lbl', text: '最多' }), maxInput),
+          h('button', { class: 'btn tiny danger row-del', type: 'button', text: '删除', onclick: function () { m.drops.splice(di, 1); paintDrops(); schedulePreview(); } })));
+      });
+      dropsBox.appendChild(dl);
+      dropsBox.appendChild(h('button', { class: 'btn small', type: 'button', style: 'margin-top:8px', text: '+ 添加掉落物', onclick: function () { m.drops.push({ item: '', min: 1, max: 1 }); paintDrops(); schedulePreview(); } }));
+    }
+    paintDrops();
+    body.appendChild(dropsBox);
+    body.appendChild(h('div', { class: 'grid2', style: 'margin-top:10px;max-width:420px' },
+      numField('击杀经验值', m, 'xp', { min: 0, max: 100, hint: '玩家击杀时获得的经验点' })));
+
+    body.appendChild(h('div', { class: 'subhead', text: '自然生成' }));
+    var nsBox = h('div');
+    function paintNs() {
+      nsBox.replaceChildren();
+      if (!m.naturalSpawn.enabled) {
+        nsBox.appendChild(h('div', { class: 'dyn-empty', text: '未启用自然生成（仍可通过刷怪蛋或命令生成）。' }));
+        return;
+      }
+      nsBox.appendChild(h('div', { class: 'grid3' },
+        numField('生成权重', m.naturalSpawn, 'weight', { min: 1, max: 1000, hint: '越大越常见（原版僵尸 95，苦力怕 100）' }),
+        numField('每组最少', m.naturalSpawn, 'minGroup', { min: 1, max: 32 }),
+        numField('每组最多', m.naturalSpawn, 'maxGroup', { min: 1, max: 32 })));
+    }
+    paintNs();
+    body.appendChild(checkRow('启用自然生成（主世界群系）', m.naturalSpawn, 'enabled', { noPad: true, onChange: function () { paintNs(); } }));
+    body.appendChild(nsBox);
+    body.appendChild(h('div', { class: 'note', text: '自然生成使用 Fabric 的 BiomeModifications 注入主世界群系，生成组大小与权重会写入生物群系生成表；敌对生物按 MONSTER、被动生物按 CREATURE 类别刷新。' }));
+
+    var modelTag = m.model === 'cube' ? '方块模型' : '人形模型';
+    return card(m._key, {
+      iconUpload: m.texture, glyph: '怪', title: m.name || m.id, sub: (S.mod.id || 'mymod') + ':' + m.id,
+      tags: [[modelTag, 'blue'], [behaviorLabel, m.behavior === 'hostile' ? 'red' : 'green'], m.spawnEgg ? ['刷怪蛋', ''] : null],
+      actions: [
+        iconButton('复制', '复制生物', function () {
+          var copy = JSON.parse(JSON.stringify(m));
+          copy._key = nk(); copy.id = nextId(m.id + '_copy'); copy.name = (m.name || m.id) + ' 副本';
+          copy.drops.forEach(function (d) {});
+          S.mobs.splice(idx + 1, 0, copy);
+          openCards[copy._key] = true;
+          renderMobs(); refreshStructure();
+        }),
+        iconButton('删除', '删除生物', function () { S.mobs.splice(idx, 1); renderMobs(); refreshStructure(); toast('已删除生物'); }, 'danger')
+      ],
+      body: body
+    });
+  }
+
+  // ---------------------------------------------------------------- special blocks
+  function newContainer() {
+    return { id: nextId('storage_box'), name: '储物箱方块', texture: null, guiTexture: null, hardness: 2.5, resistance: 2.5, sound: 'wood' };
+  }
+  function newRedstone() {
+    return { id: nextId('redstone_lamp'), name: '红石机关方块', texture: null, texturePowered: null, hardness: 3, resistance: 3, sound: 'metal' };
+  }
+  function newCrop() {
+    var id = nextId('ruby_crop');
+    return { id: id, name: '新作物', seedsId: nextId(id + '_seeds'), seedsName: '作物种子', textures: [null, null, null, null], product: 'minecraft:wheat', hardness: 0, sound: 'crop' };
+  }
+  function newAltar() {
+    return { id: nextId('altar'), name: '祭坛', texture: null, requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 0, particle: 'happy_villager', activationSound: 'amethyst_chime', hardness: 3.5, resistance: 3.5, sound: 'stone' };
+  }
+
+  function renderSpecial() {
+    if (!specialListEl) return;
+    specialListEl.replaceChildren();
+    var ns = S.mod.id || 'mymod';
+
+    // container
+    var cBody;
+    if (!S.container) {
+      cBody = h('div', {}, h('div', { class: 'note', text: '9 格简单储物方块：右键打开容器界面，支持存入/取出物品与快捷移动；界面背景可自定义为 176×166 的 PNG。' }),
+        h('button', { class: 'btn primary small', type: 'button', text: '启用储物容器方块', onclick: function () { S.container = newContainer(); openCards['sp_container'] = true; renderSpecial(); refreshStructure(); } }));
+    } else {
+      var c = S.container;
+      cBody = h('div', {},
+        h('div', { class: 'grid3' },
+          textField('方块 ID', c, 'id', { placeholder: 'ruby_chest', hint: '方块、方块实体与界面标题共用' }),
+          textField('显示名称', c, 'name', { placeholder: '红宝石储物箱' }),
+          selectField('放置音效', c, 'sound', SOUND_OPTS)),
+        h('div', { class: 'grid4', style: 'margin-top:12px' },
+          texturePicker({ label: '方块材质', upload: c.texture, required: true, onChange: function (u) { c.texture = u; renderSpecial(); refreshStructure(); } }),
+          texturePicker({ label: '界面背景', upload: c.guiTexture, optional: true, hint: '建议 176×166 PNG；留空使用原版发射器界面背景', onChange: function (u) { c.guiTexture = u; schedulePreview(); } }),
+          h('div', { class: 'grid2', style: 'grid-template-columns:repeat(2,minmax(0,1fr));grid-column:span 2;align-content:start' },
+            numField('硬度', c, 'hardness', { min: 0, step: '0.5' }),
+            numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' }))),
+        h('div', { class: 'note', text: '右键打开 9 格储物界面（3×3 物品槽 + 玩家背包），支持快捷移动；破坏方块时内容物会掉落到地面。容器 ID：<b>' + ns + ':' + c.id + '</b>' }));
+    }
+    specialListEl.appendChild(card('sp_container', {
+      iconUpload: S.container && S.container.texture, glyph: '箱', title: '储物容器方块', sub: '9 格简易容器 · 右键打开 GUI',
+      tags: [S.container ? ['已启用', 'green'] : ['未启用', '']],
+      actions: [iconButton(S.container ? '停用' : '启用', '切换储物容器', function () {
+        if (S.container) { S.container = null; } else { S.container = newContainer(); }
+        openCards['sp_container'] = true; renderSpecial(); refreshStructure();
+      }, S.container ? 'danger' : 'primary')],
+      body: cBody
+    }));
+
+    // redstone
+    var rBody;
+    if (!S.redstone) {
+      rBody = h('div', {}, h('div', { class: 'note', text: '红石驱动方块：被红石信号充能时切换到 powered 状态与点亮材质，失去信号后恢复熄灭材质；无需红石粉连接逻辑。' }),
+        h('button', { class: 'btn primary small', type: 'button', text: '启用红石驱动方块', onclick: function () { S.redstone = newRedstone(); openCards['sp_redstone'] = true; renderSpecial(); refreshStructure(); } }));
+    } else {
+      var rd = S.redstone;
+      rBody = h('div', {},
+        h('div', { class: 'grid3' },
+          textField('方块 ID', rd, 'id', { placeholder: 'ruby_lamp' }),
+          textField('显示名称', rd, 'name', { placeholder: '红宝石灯' }),
+          selectField('放置音效', rd, 'sound', SOUND_OPTS)),
+        h('div', { class: 'grid4', style: 'margin-top:12px' },
+          texturePicker({ label: '未充能材质', upload: rd.texture, required: true, onChange: function (u) { rd.texture = u; renderSpecial(); refreshStructure(); } }),
+          texturePicker({ label: '充能（点亮）材质', upload: rd.texturePowered, required: true, onChange: function (u) { rd.texturePowered = u; renderSpecial(); refreshStructure(); } }),
+          h('div', { class: 'grid2', style: 'grid-template-columns:repeat(2,minmax(0,1fr));grid-column:span 2;align-content:start' },
+            numField('硬度', rd, 'hardness', { min: 0, step: '0.5' }),
+            numField('抗爆性', rd, 'resistance', { min: 0, step: '0.5' }))),
+        h('div', { class: 'note', text: '相邻方块（任意方向）发出红石信号时自动切换为 powered=true 并显示充能材质，信号消失后恢复；适合做红石灯、开关指示方块。' }));
+    }
+    specialListEl.appendChild(card('sp_redstone', {
+      iconUpload: S.redstone && S.redstone.texture, glyph: '灯', title: '红石驱动方块', sub: '红石信号切换 powered 状态与双材质',
+      tags: [S.redstone ? ['已启用', 'green'] : ['未启用', '']],
+      actions: [iconButton(S.redstone ? '停用' : '启用', '切换红石驱动方块', function () {
+        if (S.redstone) { S.redstone = null; } else { S.redstone = newRedstone(); }
+        openCards['sp_redstone'] = true; renderSpecial(); refreshStructure();
+      }, S.redstone ? 'danger' : 'primary')],
+      body: rBody
+    }));
+
+    // crop
+    var crBody;
+    if (!S.crop) {
+      crBody = h('div', {}, h('div', { class: 'note', text: '自定义作物：需要种子物品与 4 张生长阶段材质（幼苗 → 成熟），玩家用种子右键耕地点种，等待随机刻生长，成熟后收获产物与种子。' }),
+        h('button', { class: 'btn primary small', type: 'button', text: '启用自定义作物', onclick: function () { S.crop = newCrop(); openCards['sp_crop'] = true; renderSpecial(); refreshStructure(); } }));
+    } else {
+      var cr = S.crop;
+      var cropGrid = h('div', { class: 'grid4', style: 'margin-top:12px' });
+      for (var si = 0; si < 4; si++) {
+        (function (stage) {
+          cropGrid.appendChild(texturePicker({
+            label: '阶段 ' + stage + ' 材质', upload: cr.textures && cr.textures[stage], required: true,
+            hint: stage === 0 ? '刚播种的幼苗' : stage === 3 ? '成熟可收获' : '中间生长阶段',
+            onChange: function (u) {
+              cr.textures = cr.textures || [null, null, null, null];
+              cr.textures[stage] = u;
+              if (stage === 3) { renderSpecial(); }
+              refreshStructure();
+            }
+          }));
+        })(si);
+      }
+      crBody = h('div', {},
+        h('div', { class: 'grid4' },
+          textField('作物方块 ID', cr, 'id', { placeholder: 'ruby_crop' }),
+          textField('作物显示名称', cr, 'name', { placeholder: '红宝石作物' }),
+          textField('种子物品 ID', cr, 'seedsId', { placeholder: 'ruby_seeds', hint: '自动生成种子物品，需全局唯一' }),
+          textField('种子显示名称', cr, 'seedsName', { placeholder: '红宝石种子' })),
+        h('div', { class: 'grid4', style: 'margin-top:12px' },
+          textField('收获产物 ID', cr, 'product', { list: 'dl-items', placeholder: 'modid:ruby 或 minecraft:wheat', hint: '成熟收获时的产物（同时会掉落种子）' }),
+          numField('硬度', cr, 'hardness', { min: 0, step: '0.1', hint: '建议 0，类似原版作物' }),
+          selectField('音效', cr, 'sound', SOUND_OPTS),
+          h('div', { class: 'field' }, h('label', { class: 'lbl', text: '种植说明' }), h('div', { class: 'hint', style: 'padding-top:6px', text: '种子可右键耕地点种，共 4 个阶段，成熟后破坏或右键收获。' }))),
+        h('div', { class: 'subhead', text: '4 个生长阶段材质（PNG）' }),
+        cropGrid,
+        h('div', { class: 'note', text: '种子物品 <b>' + ns + ':' + (cr.seedsId || '') + '</b> 会自动加入创造标签页与物品模型（使用阶段 0 材质）；作物方块会自动加入 minecraft:crops 与 maintains_farmland 标签，并随机的在耕地上生长。' }));
+    }
+    specialListEl.appendChild(card('sp_crop', {
+      iconUpload: S.crop && S.crop.textures && S.crop.textures[3], glyph: '苗', title: '自定义作物', sub: '种子物品 + 耕地种植 + 4 阶段生长 + 收获',
+      tags: [S.crop ? ['已启用', 'green'] : ['未启用', '']],
+      actions: [iconButton(S.crop ? '停用' : '启用', '切换自定义作物', function () {
+        if (S.crop) { S.crop = null; } else { S.crop = newCrop(); }
+        openCards['sp_crop'] = true; renderSpecial(); refreshStructure();
+      }, S.crop ? 'danger' : 'primary')],
+      body: crBody
+    }));
+
+    // altar
+    var aBody;
+    if (!S.altar) {
+      aBody = h('div', {}, h('div', { class: 'note', text: '3×3 多方块祭坛核心：当核心同一层周围 8 个方块全部为指定方块时，右键触发粒子效果、音效并给予玩家短时药水效果。' }),
+        h('button', { class: 'btn primary small', type: 'button', text: '启用多方块祭坛', onclick: function () { S.altar = newAltar(); openCards['sp_altar'] = true; renderSpecial(); refreshStructure(); } }));
+    } else {
+      var al = S.altar;
+      aBody = h('div', {},
+        h('div', { class: 'grid3' },
+          textField('祭坛方块 ID', al, 'id', { placeholder: 'ruby_altar' }),
+          textField('显示名称', al, 'name', { placeholder: '红宝石祭坛' }),
+          selectField('放置音效', al, 'sound', SOUND_OPTS)),
+        h('div', { class: 'grid4', style: 'margin-top:12px' },
+          texturePicker({ label: '祭坛材质', upload: al.texture, required: true, onChange: function (u) { al.texture = u; renderSpecial(); refreshStructure(); } }),
+          h('div', { class: 'grid2', style: 'grid-column:span 3;grid-template-columns:repeat(3,minmax(0,1fr))' },
+            numField('硬度', al, 'hardness', { min: 0, step: '0.5' }),
+            numField('抗爆性', al, 'resistance', { min: 0, step: '0.5' }),
+            h('div', { class: 'field' }, h('label', { class: 'lbl', text: '结构说明' }), h('div', { class: 'hint', style: 'padding-top:6px', text: '中心为祭坛，同一高度周围 8 格（3×3 去掉中心）必须全部为指定方块。' })))),
+        h('div', { class: 'subhead', text: '触发条件与效果' }),
+        h('div', { class: 'grid3' },
+          textField('周围 8 格所需方块 ID', al, 'requiredBlock', { list: 'dl-blocks', placeholder: 'minecraft:gold_block', hint: '原版或本模组方块均可' }),
+          selectField('给予玩家的药水效果', al, 'effect', EFFECTS),
+          numField('持续时间（秒）', al, 'duration', { min: 1, max: 600, step: '1' })),
+        h('div', { class: 'grid4', style: 'margin-top:12px' },
+          selectField('效果等级', al, 'amplifier', [{ value: 0, label: 'I 级（amplifier 0）' }, { value: 1, label: 'II 级（amplifier 1）' }, { value: 2, label: 'III 级（amplifier 2）' }, { value: 3, label: 'IV 级（amplifier 3）' }, { value: 4, label: 'V 级（amplifier 4）' }]),
+          selectField('粒子效果', al, 'particle', ALTAR_PARTICLE_OPTS),
+          selectField('激活音效', al, 'activationSound', ALTAR_SOUND_OPTS),
+          h('div', { class: 'field' }, h('label', { class: 'lbl', text: '提示' }), h('div', { class: 'hint', style: 'padding-top:6px', text: '结构成立时右键返回成功，否则无反应。' }))),
+        h('div', { class: 'note', text: '激活时在祭坛上方生成粒子并播放音效，同时给右键玩家添加 <b>' + (EFFECTS.filter(function (e) { return e.value === al.effect; })[0] || { label: al.effect }).label + '</b> ' + numOr(al.duration, 10) + ' 秒。' }));
+    }
+    specialListEl.appendChild(card('sp_altar', {
+      iconUpload: S.altar && S.altar.texture, glyph: '坛', title: '多方块祭坛', sub: '3×3 结构核心 · 粒子 + 音效 + 药水效果',
+      tags: [S.altar ? ['已启用', 'green'] : ['未启用', '']],
+      actions: [iconButton(S.altar ? '停用' : '启用', '切换多方块祭坛', function () {
+        if (S.altar) { S.altar = null; } else { S.altar = newAltar(); }
+        openCards['sp_altar'] = true; renderSpecial(); refreshStructure();
+      }, S.altar ? 'danger' : 'primary')],
+      body: aBody
+    }));
+
+    updateCounts();
+  }
+
+  // ---------------------------------------------------------------- mixins
+  function chipSelector(opts) {
+    // opts: { presets: [{id,label}], state: array of full ids, placeholder }
+    var wrap = h('div');
+    var gridBox = h('div', { class: 'chip-grid' });
+    function paint() {
+      gridBox.replaceChildren();
+      var all = opts.presets.map(function (p) { return { id: p.id, label: p.label }; });
+      opts.state.forEach(function (id) { if (!all.some(function (p) { return p.id === id; })) all.push({ id: id, label: id, custom: true }); });
+      if (!all.length) { gridBox.appendChild(h('div', { class: 'dyn-empty', text: '暂无可选项' })); return; }
+      all.forEach(function (p) {
+        var on = opts.state.indexOf(p.id) >= 0;
+        var chip = h('button', { class: 'chip' + (on ? ' on' : ''), type: 'button', title: p.id },
+          h('span', { class: 'chip-box' }),
+          h('span', { text: p.label }),
+          p.custom ? h('small', { text: '自定义' }) : null);
+        chip.addEventListener('click', function () {
+          var i = opts.state.indexOf(p.id);
+          if (i >= 0) opts.state.splice(i, 1); else opts.state.push(p.id);
+          paint();
+          schedulePreview();
+        });
+        gridBox.appendChild(chip);
+      });
+    }
+    paint();
+    wrap.appendChild(gridBox);
+    var input = h('input', { type: 'text', placeholder: opts.placeholder || '输入完整 ID，如 minecraft:stone', spellcheck: 'false', autocomplete: 'off' });
+    var addBtn = h('button', { class: 'btn small', type: 'button', text: '+ 添加自定义 ID', onclick: function () {
+      var v = input.value.trim().toLowerCase();
+      if (!v) { toast('请输入方块或生物 ID', 'error'); return; }
+      if (v.indexOf(':') < 0) v = 'minecraft:' + v;
+      if (opts.state.indexOf(v) >= 0) { toast('列表中已存在 ' + v, 'gold'); return; }
+      opts.state.push(v);
+      input.value = '';
+      paint();
+      schedulePreview();
+    } });
+    wrap.appendChild(h('div', { class: 'inline-row', style: 'margin-top:8px' }, input, addBtn));
+    return wrap;
+  }
+
+  function stackRuleEditor(cfg) {
+    var wrap = h('div');
+    var listBox = h('div', { class: 'dyn-list' });
+    function paint() {
+      listBox.replaceChildren();
+      if (!cfg.items.length) listBox.appendChild(h('div', { class: 'dyn-empty', text: '尚未添加物品；可在下方选择常见物品或手动添加。' }));
+      cfg.items.forEach(function (it, i) {
+        var itemInput = h('input', { type: 'text', value: it.item || '', list: 'dl-items', placeholder: 'minecraft:ender_pearl', spellcheck: 'false', autocomplete: 'off' });
+        itemInput.addEventListener('input', function () { it.item = itemInput.value; schedulePreview(); });
+        var maxInput = h('input', { type: 'number', value: it.max === undefined ? 64 : it.max, min: 1, max: 999, step: 1 });
+        maxInput.addEventListener('input', function () { it.max = maxInput.value === '' ? '' : Number(maxInput.value); schedulePreview(); });
+        listBox.appendChild(h('div', { class: 'dyn-row' },
+          h('div', { class: 'field', style: 'flex:2 1 200px' }, h('label', { class: 'lbl', text: '物品 ID ' + (i + 1) }), itemInput),
+          h('div', { class: 'field', style: 'max-width:120px' }, h('label', { class: 'lbl', text: '最大堆叠' }), maxInput),
+          h('button', { class: 'btn tiny danger row-del', type: 'button', text: '删除', onclick: function () { cfg.items.splice(i, 1); paint(); schedulePreview(); } })));
+      });
+    }
+    paint();
+    wrap.appendChild(listBox);
+    var palette = h('div', { class: 'palette' });
+    MIXIN_ITEM_PRESETS.forEach(function (p) {
+      palette.appendChild(h('button', { class: 'pal-btn', type: 'button', title: p.item + ' · ' + p.note + ' → ' + p.max, onclick: function () {
+        var exist = cfg.items.filter(function (it) { return it.item === p.item; })[0];
+        if (exist) { exist.max = p.max; } else { cfg.items.push({ item: p.item, max: p.max }); }
+        paint(); schedulePreview();
+      } }, swatchNode(p.item), h('span', { text: p.label + ' → ' + p.max })));
+    });
+    wrap.appendChild(h('div', { class: 'subhead', text: '常见物品（点击添加 / 设为建议值）' }));
+    wrap.appendChild(palette);
+    wrap.appendChild(h('button', { class: 'btn small', type: 'button', style: 'margin-top:8px', text: '+ 添加物品堆叠规则', onclick: function () { cfg.items.push({ item: '', max: 64 }); paint(); } }));
+    return wrap;
+  }
+
+  function renderMixins() {
+    if (!mixinRootEl) return;
+    mixinRootEl.replaceChildren();
+    var bbs = S.mixins.blockBreakSpeed;
+    var ims = S.mixins.itemMaxStack;
+    var mmh = S.mixins.mobMaxHealth;
+
+    // break speed
+    var bBody = h('div');
+    bBody.appendChild(checkRow('启用「方块破坏速度倍率」Mixin', bbs, 'enabled', { noPad: true, hint: '修改 BlockBehaviour#getDestroyProgress，只影响列表中的原版方块，不改动掉落规则。' }));
+    bBody.appendChild(h('div', { class: 'grid2', style: 'margin-top:12px' },
+      numField('挖掘速度倍率', bbs, 'multiplier', { min: 0.1, max: 100, step: '0.1', hint: '例如 2 = 两倍挖掘速度，0.5 = 减半' })));
+    bBody.appendChild(h('div', { class: 'subhead', text: '生效的原版方块' }));
+    var breakPresets = MIXIN_BLOCK_PRESETS.map(function (p) { return { id: 'minecraft:' + p[0], label: p[1] }; });
+    bBody.appendChild(chipSelector({ presets: breakPresets, state: bbs.blocks, placeholder: '输入原版方块 ID（可省略 minecraft:）' }));
+    bBody.appendChild(h('div', { class: 'note', text: '只列出原版方块（如 stone、deepslate、oak_log）；每项会写入同一 Mixin 的匹配集合，不改变工具等级与掉落。' }));
+    mixinRootEl.appendChild(card('mx_break', {
+      glyph: '速', title: '方块破坏速度倍率', sub: 'BlockBreakSpeedMixin · 修改原版方块挖掘速度',
+      tags: [bbs.enabled ? ['已启用', 'green'] : ['未启用', ''], bbs.blocks.length ? [bbs.blocks.length + ' 个方块', 'gold'] : null],
+      body: bBody
+    }));
+
+    // max stack size
+    var iBody = h('div');
+    iBody.appendChild(checkRow('启用「物品最大堆叠」Mixin', ims, 'enabled', { noPad: true, hint: '修改 ItemInstance#getMaxStackSize，让指定物品可以堆叠到更高数量（生成范围 1-999）。' }));
+    iBody.appendChild(h('div', { class: 'subhead', text: '物品堆叠规则（1-999）' }));
+    iBody.appendChild(stackRuleEditor(ims));
+    iBody.appendChild(h('div', { class: 'note', text: '原版默认上限为 64（部分物品为 16 或 1），修改后请确认整理背包 / 掉落物堆叠逻辑兼容；每行物品只生效一次。' }));
+    mixinRootEl.appendChild(card('mx_stack', {
+      glyph: '叠', title: '物品最大堆叠', sub: 'ItemMaxStackSizeMixin · 突破原版 64 堆叠上限',
+      tags: [ims.enabled ? ['已启用', 'green'] : ['未启用', ''], ims.items.length ? [ims.items.length + ' 条规则', 'gold'] : null],
+      body: iBody
+    }));
+
+    // mob max health
+    var hBody = h('div');
+    hBody.appendChild(checkRow('启用「原版生物生命上限」Mixin', mmh, 'enabled', { noPad: true, hint: '修改 LivingEntity#getMaxHealth，按倍率缩放列表中原版生物的最大生命值。' }));
+    hBody.appendChild(h('div', { class: 'grid2', style: 'margin-top:12px' },
+      numField('生命值倍率', mmh, 'multiplier', { min: 0.1, max: 100, step: '0.1', hint: '例如 2 = 双倍血量，1.5 = 50% 提升' })));
+    hBody.appendChild(h('div', { class: 'subhead', text: '生效的原版生物' }));
+    var mobPresets = MIXIN_MOB_PRESETS.map(function (p) { return { id: 'minecraft:' + p[0], label: p[1] }; });
+    hBody.appendChild(chipSelector({ presets: mobPresets, state: mmh.mobs, placeholder: '输入原版生物 ID（可省略 minecraft:）' }));
+    hBody.appendChild(h('div', { class: 'note', text: '每个生物类型会写入同一 Mixin 的匹配集合，生成时自动与 max health 属性乘算（例如僵尸 20 × 2 = 40 点生命）。' }));
+    mixinRootEl.appendChild(card('mx_health', {
+      glyph: '命', title: '原版生物生命上限', sub: 'MobMaxHealthMixin · 缩放原版生物最大生命值',
+      tags: [mmh.enabled ? ['已启用', 'green'] : ['未启用', ''], mmh.mobs.length ? [mmh.mobs.length + ' 种生物', 'gold'] : null],
+      body: hBody
+    }));
+    updateCounts();
+  }
+
+  // ---------------------------------------------------------------- custom models
+  function renderModels() {
+    if (!modelListEl) return;
+    modelListEl.replaceChildren();
+    if (!S.customModels.length) {
+      modelListEl.appendChild(emptyState('没有自定义模型覆盖。生成器会根据你上传的贴图自动创建标准物品/方块模型；如需改动模型结构（例如自定义物品模型、方块模型变体），可在这里添加 JSON 覆盖。', '模', '添加模型覆盖', function () { addCustomModel(); }));
+    } else {
+      S.customModels.forEach(function (cm, idx) { modelListEl.appendChild(modelCard(cm, idx)); });
+    }
+    updateCounts();
+  }
+  function addCustomModel(presetJson, target) {
+    var firstItem = S.items[0] ? S.items[0].id : 'item';
+    var cm = {
+      _key: nk(), target: target || ('models/item/' + firstItem),
+      json: presetJson || '{\n  "parent": "minecraft:item/generated",\n  "textures": {\n    "layer0": "' + (S.mod.id || 'mymod') + ':item/' + firstItem + '"\n  }\n}'
+    };
+    S.customModels.push(cm);
+    openCards[cm._key] = true;
+    renderModels();
+    refreshStructure();
+  }
+  function modelCard(cm, idx) {
+    var body = h('div');
+    body.appendChild(textField('目标模型路径', cm, 'target', { list: 'dl-models', placeholder: 'models/item/ruby 或 models/block/ruby_block', hint: '格式 models/item/<物品ID> 或 models/block/<方块ID>；生成时会覆盖同名自动模型' }));
+    var ta = h('textarea', { spellcheck: 'false', style: 'min-height:150px;margin-top:10px', placeholder: '{ "parent": "minecraft:item/generated", "textures": { ... } }' });
+    ta.value = cm.json || '';
+    var status = h('div', { class: 'hint', style: 'margin-top:6px' });
+    function checkJson() {
+      if (!ta.value.trim()) { status.textContent = '模型 JSON 为空'; status.style.color = '#ffaba3'; return; }
+      try {
+        var obj = JSON.parse(ta.value);
+        if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) throw new Error('顶层必须是 JSON 对象');
+        status.textContent = 'JSON 语法正确 · 将在生成时写入 assets/<ns>/' + (cm.target || 'models/...') + '.json';
+        status.style.color = '#a6e38b';
+      } catch (e) {
+        status.textContent = 'JSON 语法错误：' + e.message;
+        status.style.color = '#ffaba3';
+      }
+    }
+    ta.addEventListener('input', function () { cm.json = ta.value; checkJson(); schedulePreview(); });
+    checkJson();
+    body.appendChild(h('div', { class: 'field' }, h('label', { class: 'lbl', text: '模型 JSON' }), ta, status));
+    body.appendChild(h('div', { class: 'note', text: '自定义模型可用于：替换物品手持/栏内模型（models/item/<id>）、修改方块模型或添加方块状态引用的模型变体（models/block/<id>）。请确保 textures 中引用的贴图资源存在，或指向原版资源。' }));
+    return card(cm._key, {
+      glyph: '模', title: cm.target || '未指定目标模型', sub: '自定义模型覆盖 · ' + (cm.json ? cm.json.length : 0) + ' 字符',
+      tags: [['JSON', 'gold']],
+      actions: [iconButton('删除', '删除模型覆盖', function () { S.customModels.splice(idx, 1); renderModels(); refreshStructure(); }, 'danger')],
+      body: body
+    });
+  }
+
+  // ---------------------------------------------------------------- preview panel & export
+  var pv = {};
+  var wrapperCache = null;
+  function getWrapper() {
+    if (!wrapperCache) {
+      wrapperCache = { gradlew: WRAPPER.gradlew, gradlewBat: WRAPPER.gradlewBat, jar: bytesFromBase64(WRAPPER.jar) };
+    }
+    return wrapperCache;
+  }
+
+  var schedulePreview = debounce(function () { runPreview(); }, 200);
+
+  function updateDatalistsAndPreviewCallbacks() {}
+
+  function runPreview() {
+    updateDatalists();
+    var cfg;
+    try { cfg = buildConfig(); } catch (e) { cfg = null; }
+    var errors = [];
+    if (cfg) {
+      try { errors = Gen.validateConfig(cfg) || []; } catch (e) { errors = ['校验配置时出错：' + (e && e.message ? e.message : e)]; }
+    } else errors = ['构建配置失败'];
+    lastErrors = errors;
+    var files = null;
+    if (!errors.length && cfg) {
+      try {
+        files = Gen.generateProject(cfg, getWrapper());
+        lastFiles = files;
+      } catch (e) {
+        errors = ['生成工程失败：' + (e && e.message ? e.message : e)];
+        lastErrors = errors;
+        lastFiles = null;
+      }
+    } else {
+      lastFiles = null;
+    }
+    setStatus(files && !errors.length, errors);
+    renderPreviewData(files, cfg, errors);
+  }
+
+  function setStatus(ok, errors) {
+    var chip = document.getElementById('statusChip');
+    var text = document.getElementById('statusText');
+    if (chip && text) {
+      chip.className = 'status-chip ' + (ok ? 'ok' : 'bad');
+      text.textContent = ok ? '配置有效 · 可导出 ZIP' : errors.length + ' 个问题待修复';
+    }
+    if (pv.status) {
+      pv.status.className = 'pv-status ' + (ok ? 'ok' : 'bad');
+      pv.status.textContent = ok ? '✓ 配置有效，工程已实时生成完毕，可预览文件或直接导出完整 ZIP。' : '✗ 当前配置有 ' + errors.length + ' 个问题，修复后才会生成工程。';
+    }
+    if (pv.errorsBox) {
+      pv.errorsBox.replaceChildren();
+      if (!ok) errors.forEach(function (e) { pv.errorsBox.appendChild(h('li', { text: e })); });
+    }
+    var bar = document.getElementById('errorBar');
+    if (bar) {
+      bar.replaceChildren();
+      bar.className = 'error-bar' + (ok ? '' : ' show');
+      if (!ok) {
+        bar.appendChild(h('div', { class: 'error-bar-title', text: '配置需要修正（' + errors.length + ' 项）' }));
+        var ul = h('ul');
+        errors.forEach(function (e) { ul.appendChild(h('li', { text: e })); });
+        bar.appendChild(ul);
+      }
+    }
+    document.querySelectorAll('.export-btn').forEach(function (b) {
+      b.disabled = !ok;
+      b.classList.toggle('disabled', !ok);
+    });
+  }
+
+  function renderPreviewData(files, cfg, errors) {
+    if (!pv.body) return;
+    var mod = S.mod;
+    var id = String(mod.id || 'mod').trim() || 'mod';
+    var ver = String(mod.version || '1.0.0').trim() || '1.0.0';
+    if (pv.stats) {
+      pv.stats.replaceChildren();
+      var blockTotal = S.blocks.length + specialCount();
+      var stats = [
+        ['物品', S.items.length], ['方块', blockTotal], ['配方', S.recipes.length],
+        ['生物', S.mobs.length], ['特殊方块', specialCount()], ['工程文件', files ? Object.keys(files).length : '—']
+      ];
+      stats.forEach(function (st) {
+        pv.stats.appendChild(h('div', { class: 'pv-stat' }, h('b', { text: String(st[1]) }), h('span', { text: st[0] })));
+      });
+    }
+    if (pv.cmdText) {
+      pv.cmdPlain = 'cd ' + id + '-fabric-26.4\n./gradlew build        # macOS / Linux\ngradlew.bat build      # Windows\n# 构建产物: build/libs/' + id + '-' + ver + '.jar';
+      pv.cmdText.textContent = pv.cmdPlain;
+    }
+    if (pv.tree) renderTree();
+    if (pv.fileBox) renderFilePreview();
+    if (pv.exportInfo) {
+      pv.exportInfo.textContent = '将导出：' + id + '-' + ver + '-fabric-26.4-project.zip' + (files ? '（约 ' + formatSize(filesSize(files)) + '，打包后下载）' : '');
+    }
+  }
+
+  function filesSize(files) {
+    var total = 0;
+    Object.keys(files).forEach(function (k) { var v = files[k]; total += typeof v === 'string' ? v.length : v.length; });
+    return total;
+  }
+  function formatSize(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(2) + ' MB';
+  }
+
+  function defaultPreviewPath(files) {
+    if (files['fabric.mod.json']) return 'fabric.mod.json';
+    var keys = Object.keys(files).sort();
+    return keys[0] || null;
+  }
+
+  function buildTree(paths) {
+    var root = { dirs: new Map(), files: [] };
+    paths.forEach(function (p) {
+      var parts = p.split('/');
+      var node = root;
+      for (var i = 0; i < parts.length - 1; i++) {
+        var d = parts[i];
+        if (!node.dirs.has(d)) node.dirs.set(d, { dirs: new Map(), files: [] });
+        node = node.dirs.get(d);
+      }
+      node.files.push({ name: parts[parts.length - 1], path: p });
+    });
+    return root;
+  }
+  function countFiles(node) {
+    var c = node.files.length;
+    node.dirs.forEach(function (child) { c += countFiles(child); });
+    return c;
+  }
+
+  function renderTree() {
+    if (!pv.tree) return;
+    pv.tree.replaceChildren();
+    if (!lastFiles) {
+      pv.tree.appendChild(h('div', { class: 'tree-empty', text: '修复配置问题后，这里会显示完整工程文件树。' }));
+      return;
+    }
+    var paths = Object.keys(lastFiles).sort();
+    var q = fileSearch.trim().toLowerCase();
+    if (q) {
+      var matches = paths.filter(function (p) { return p.toLowerCase().indexOf(q) >= 0; });
+      if (!matches.length) { pv.tree.appendChild(h('div', { class: 'tree-empty', text: '没有匹配「' + fileSearch + '」的文件' })); return; }
+      matches.forEach(function (p) { pv.tree.appendChild(fileButton(p)); });
+      return;
+    }
+    var root = buildTree(paths);
+    renderDirNode(root, pv.tree, 0, '');
+  }
+  function fileButton(p) {
+    return h('button', {
+      class: 'file-btn' + (p === previewPath ? ' active' : ''), type: 'button', text: p, title: p,
+      onclick: function () { previewPath = p; renderTree(); renderFilePreview(); }
+    });
+  }
+  function renderDirNode(node, parent, depth, prefix) {
+    Array.from(node.dirs.keys()).sort().forEach(function (name) {
+      var child = node.dirs.get(name);
+      var dirPath = prefix ? prefix + '/' + name : name;
+      var det = h('details');
+      var open = depth < 2 || (previewPath && previewPath.indexOf(dirPath + '/') === 0);
+      if (open) det.setAttribute('open', '');
+      det.appendChild(h('summary', { text: name + '/' }));
+      var kids = h('div', { class: 'dir-children' });
+      renderDirNode(child, kids, depth + 1, dirPath);
+      det.appendChild(kids);
+      parent.appendChild(det);
+    });
+    node.files.sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (f) {
+      parent.appendChild(fileButton(f.path));
+    });
+  }
+
+  var previewBlobUrls = [];
+  function renderFilePreview() {
+    if (!pv.fileBox) return;
+    pv.fileBox.replaceChildren();
+    if (!lastFiles) {
+      pv.fileBox.appendChild(h('div', { class: 'bin-box', text: '尚无可预览的工程文件' }));
+      return;
+    }
+    if (!previewPath || !(previewPath in lastFiles)) previewPath = defaultPreviewPath(lastFiles);
+    var content = lastFiles[previewPath];
+    if (content === undefined) {
+      pv.fileBox.appendChild(h('div', { class: 'bin-box', text: '请选择左侧文件查看内容' }));
+      return;
+    }
+    var isBytes = content instanceof Uint8Array;
+    var head = h('div', { class: 'pv-file-head' }, h('span', { class: 'path', text: previewPath, title: previewPath }),
+      h('span', { text: isBytes ? formatSize(content.length) : formatSize(content.length) }));
+    if (!isBytes) {
+      head.appendChild(h('button', { class: 'btn tiny ghost', type: 'button', text: '复制', onclick: function () {
+        var cur = lastFiles[previewPath];
+        copyText(typeof cur === 'string' ? cur : '');
+      } }));
+    }
+    pv.fileBox.appendChild(head);
+    if (!isBytes) {
+      var txt = content;
+      var truncated = false;
+      if (txt.length > 60000) { txt = txt.slice(0, 60000); truncated = true; }
+      pv.fileBox.appendChild(h('pre', { text: txt + (truncated ? '\n\n…（内容过长，已截断预览）' : '') }));
+      return;
+    }
+    // binary
+    var b = content;
+    if (b.length > 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) {
+      var w = ((b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19]) >>> 0;
+      var hh = ((b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23]) >>> 0;
+      var blob = new Blob([b], { type: 'image/png' });
+      var url = URL.createObjectURL(blob);
+      previewBlobUrls.push(url);
+      var imgBox = h('div', { class: 'img-box' },
+        h('img', { src: url, alt: previewPath }),
+        h('div', { class: 'hint', text: 'PNG 图片 · ' + w + '×' + hh + ' · ' + formatSize(b.length) }));
+      pv.fileBox.appendChild(imgBox);
+      return;
+    }
+    if (b.length > 4 && b[0] === 0x50 && b[1] === 0x4B) {
+      pv.fileBox.appendChild(h('div', { class: 'bin-box', text: '二进制 JAR / ZIP 文件 · ' + formatSize(b.length) + '\nGradle Wrapper 文件将原样写入导出 ZIP（gradlew 具备可执行权限）' }));
+      return;
+    }
+    pv.fileBox.appendChild(h('div', { class: 'bin-box', text: '二进制文件 · ' + b.length + ' 字节' }));
+  }
+
+  function exportZip() {
+    if (lastErrors.length || !lastFiles) {
+      toast('请先修复配置问题再导出', 'error');
+      var bar = document.getElementById('errorBar');
+      if (bar && bar.scrollIntoView) bar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    try {
+      var zip = Gen.makeZip(lastFiles);
+      var id = String(S.mod.id || 'mod').trim() || 'mod';
+      var ver = String(S.mod.version || '1.0.0').trim() || '1.0.0';
+      var blob = new Blob([zip], { type: 'application/zip' });
+      var url = URL.createObjectURL(blob);
+      var a = h('a', { href: url, download: id + '-' + ver + '-fabric-26.4-project.zip', style: 'display:none' });
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+      toast('已导出完整模组工程 ZIP（含 Gradle Wrapper）', 'gold');
+    } catch (e) {
+      toast('导出失败：' + (e && e.message ? e.message : e), 'error');
+    }
+  }
+
+  // ---------------------------------------------------------------- info / version / export sections
+  var infoBodyEl = null;
+  var lastAutoPkg = 'com.example.mymod';
+  var exportSummaryEl = null;
+
+  function renderInfo() {
+    if (!infoBodyEl) return;
+    infoBodyEl.replaceChildren();
+    var mod = S.mod;
+    var idInput = h('input', { type: 'text', value: mod.id, placeholder: 'mymod', spellcheck: 'false', autocomplete: 'off' });
+    idInput.addEventListener('input', function () {
+      var oldNs = lastNs;
+      var newId = idInput.value;
+      mod.id = newId;
+      var trimmedNew = newId.trim();
+      if (trimmedNew) {
+        migrateNamespace(oldNs, trimmedNew);
+        lastNs = trimmedNew;
+        renderRecipes();
+      }
+      if (lastAutoPkg && mod.package === lastAutoPkg) {
+        var auto = 'com.example.' + sanitizeId(trimmedNew || 'mod');
+        mod.package = auto;
+        pkgInput.value = auto;
+        lastAutoPkg = auto;
+      }
+      schedulePreview();
+    });
+    var pkgInput = h('input', { type: 'text', value: mod.package, placeholder: 'com.example.mymod', spellcheck: 'false', autocomplete: 'off' });
+    pkgInput.addEventListener('input', function () {
+      mod.package = pkgInput.value;
+      lastAutoPkg = null;
+      schedulePreview();
+    });
+    var nameInput = h('input', { type: 'text', value: mod.name, placeholder: '我的模组' });
+    nameInput.addEventListener('input', function () { mod.name = nameInput.value; schedulePreview(); });
+    var verInput = h('input', { type: 'text', value: mod.version, placeholder: '1.0.0', spellcheck: 'false' });
+    verInput.addEventListener('input', function () { mod.version = verInput.value; schedulePreview(); });
+    var authorsInput = h('input', { type: 'text', value: mod.authors, placeholder: '作者A, 作者B' });
+    authorsInput.addEventListener('input', function () { mod.authors = authorsInput.value; schedulePreview(); });
+    var licenseInput = h('input', { type: 'text', value: mod.license, list: 'dl-license', placeholder: 'MIT' });
+    licenseInput.addEventListener('input', function () { mod.license = licenseInput.value; schedulePreview(); });
+
+    var descArea = h('textarea', { placeholder: '介绍一下你的模组……', style: 'font-family:var(--font-body);font-size:13px;white-space:normal;min-height:86px' });
+    descArea.value = mod.description || '';
+    descArea.addEventListener('input', function () { mod.description = descArea.value; schedulePreview(); });
+
+    var fieldWrap = function (label, input, hint, opt) {
+      return h('div', { class: 'field' }, h('label', { class: 'lbl' }, label, opt ? h('span', { class: 'opt', text: opt }) : null), input, hint ? h('div', { class: 'hint', text: hint }) : null);
+    };
+
+    infoBodyEl.appendChild(h('div', { class: 'grid3' },
+      fieldWrap('模组 ID', idInput, '小写字母/数字/下划线，写入 fabric.mod.json 与资源命名空间'),
+      fieldWrap('模组名称', nameInput, '显示在模组列表里的名称'),
+      fieldWrap('版本号', verInput, '语义化版本，如 1.0.0'),
+      fieldWrap('Java 包名', pkgInput, '默认随模组 ID 自动变化；手动修改后将不再自动同步'),
+      fieldWrap('作者', authorsInput, '多位作者使用英文逗号分隔', '（可选）'),
+      fieldWrap('开源协议', licenseInput, '写入 fabric.mod.json 的 license 字段')));
+
+    var descField = fieldWrap('模组简介', descArea, '显示在模组列表中的说明文字');
+    infoBodyEl.appendChild(h('div', { class: 'grid2', style: 'margin-top:12px' },
+      descField,
+      texturePicker({
+        label: '模组图标', upload: mod.icon, optional: true,
+        hint: '建议 16×16 / 32×32 PNG；写入 assets/<ns>/icon.png 并在 fabric.mod.json 中引用',
+        onChange: function (u) { mod.icon = u; schedulePreview(); }
+      })));
+    infoBodyEl.appendChild(h('div', { class: 'note green', text: '所有内容都保存在本页面内存中，不会上传到任何服务器；生成与打包完全在浏览器本地完成。完成后记得导出 ZIP 保存工程。' }));
+  }
+
+  function buildVersionSection() {
+    var sec = sectionShell('version', '02', '游戏版本与加载器', '当前仅开放经过编译验证的 Minecraft Java 26.4 + Fabric 工具链；其他版本选项保留展示但已锁定。');
+    var body = h('div');
+    var mcSel = h('select', {}, h('option', { value: '26.4', text: '26.4（当前支持 · 已编译验证）', selected: true }));
+    [['1.21.4', '1.21.4（暂不支持）'], ['1.21.1', '1.21.1（暂不支持）'], ['1.20.1', '1.20.1（暂不支持）']].forEach(function (o) { mcSel.appendChild(h('option', { value: o[0], text: o[1], disabled: true })); });
+    var loadSel = h('select', {}, h('option', { value: 'fabric', text: 'Fabric（当前支持 · 已编译验证）', selected: true }));
+    [['neoforge', 'NeoForge（暂不支持）'], ['forge', 'Forge（暂不支持）']].forEach(function (o) { loadSel.appendChild(h('option', { value: o[0], text: o[1], disabled: true })); });
+    body.appendChild(h('div', { class: 'grid2', style: 'max-width:620px' },
+      h('div', { class: 'field' }, h('label', { class: 'lbl' }, 'Minecraft 版本'), mcSel, h('div', { class: 'hint', text: '当前生成器仅针对 26.4 的类名与数据格式进行模板生成' })),
+      h('div', { class: 'field' }, h('label', { class: 'lbl' }, '模组加载器'), loadSel, h('div', { class: 'hint', text: 'Fabric Loom 工具链 + fabric.mod.json' }))));
+    body.appendChild(h('div', { class: 'version-grid' },
+      h('div', { class: 'ver-item' }, h('div', { class: 'ver-k' }, 'MINECRAFT'), h('div', { class: 'ver-v' }, '26.4')),
+      h('div', { class: 'ver-item' }, h('div', { class: 'ver-k' }, 'FABRIC LOADER'), h('div', { class: 'ver-v' }, '0.20.1')),
+      h('div', { class: 'ver-item' }, h('div', { class: 'ver-k' }, 'FABRIC API'), h('div', { class: 'ver-v' }, '0.169.4+26.4')),
+      h('div', { class: 'ver-item' }, h('div', { class: 'ver-k' }, 'FABRIC LOOM'), h('div', { class: 'ver-v' }, '1.20.2')),
+      h('div', { class: 'ver-item' }, h('div', { class: 'ver-k' }, 'GRADLE'), h('div', { class: 'ver-v' }, '9.9.4（含 Wrapper）')),
+      h('div', { class: 'ver-item' }, h('div', { class: 'ver-k' }, 'JAVA'), h('div', { class: 'ver-v' }, '25'))));
+    body.appendChild(h('div', { class: 'note', text: '生成的工程自带 <b>Gradle Wrapper</b>（gradlew / gradlew.bat / gradle-wrapper.jar / properties），解压后运行 <b>gradlew.bat build</b> 即可自动下载 Gradle 9.9.4 并构建；需要本机安装 <b>JDK 25</b>。所有 Java 模板均已用 Loom 1.20.2 对 Minecraft 26.4 实际编译通过。' }));
+    sec.appendChild(body);
+    return sec;
+  }
+
+  function buildItemsSection() {
+    var addBtn = h('button', { class: 'btn primary small', type: 'button', text: '+ 添加物品', onclick: function () { addItem(); } });
+    var sec = sectionShell('items', '03', '物品', '基础物品、食物（含状态效果）、工具/武器、盔甲。材质需自行上传 PNG，建议 16×16 或 32×32 像素贴图。', addBtn);
+    itemListEl = h('div', { class: 'card-list' });
+    sec.appendChild(itemListEl);
+    renderItems();
+    return sec;
+  }
+
+  function buildBlocksSection() {
+    var addBtn = h('button', { class: 'btn primary small', type: 'button', text: '+ 添加方块', onclick: function () { addBlock(); } });
+    var sec = sectionShell('blocks', '04', '方块', '支持完整立方体、十字花草、台阶、楼梯；可设置硬度、抗爆、音效、亮度、工具需求与掉落表。', addBtn);
+    blockListEl = h('div', { class: 'card-list' });
+    sec.appendChild(blockListEl);
+    renderBlocks();
+    return sec;
+  }
+
+  function buildRecipesSection() {
+    var addBtn = h('button', { class: 'btn primary small', type: 'button', text: '+ 添加配方', onclick: function () { addRecipe(); } });
+    var sec = sectionShell('recipes', '05', '合成与加工配方', '有序合成使用 3×3 可视化网格编辑器；同时支持无序合成、熔炼、高炉、烟熏炉与切石机。所有配方输出为原版 JSON 数据包格式。', addBtn);
+    recipeListEl = h('div', { class: 'card-list' });
+    sec.appendChild(recipeListEl);
+    renderRecipes();
+    return sec;
+  }
+
+  function buildMobsSection() {
+    var addBtn = h('button', { class: 'btn primary small', type: 'button', text: '+ 添加生物', onclick: function () { addMob(); } });
+    var sec = sectionShell('mobs', '06', '自定义生物', '内置两种实体模板：人形（64×64 皮肤，复用原版人形动画）与方块生物（单个立方体，跳跃移动）。支持敌对近战 / 被动逃跑、掉落、经验、刷怪蛋与主世界自然生成。', addBtn);
+    mobListEl = h('div', { class: 'card-list' });
+    sec.appendChild(mobListEl);
+    renderMobs();
+    return sec;
+  }
+
+  function buildSpecialSection() {
+    var sec = sectionShell('special', '07', '特殊功能方块', '容器、红石、作物与多方块祭坛：每一项都是独立开关的简单功能方块，不启用则不会生成对应代码。');
+    specialListEl = h('div', { class: 'card-list' });
+    sec.appendChild(specialListEl);
+    renderSpecial();
+    return sec;
+  }
+
+  function buildMixinsSection() {
+    var sec = sectionShell('mixins', '08', '原版行为 / 属性 Mixin 预设', '通过三个固定预设修改原版行为，每个预设生成独立的 Mixin 类并自动写入 mixin 配置，不支持任意自定义 Mixin 代码。');
+    mixinRootEl = h('div', { class: 'card-list' });
+    sec.appendChild(mixinRootEl);
+    renderMixins();
+    return sec;
+  }
+
+  function buildModelsSection() {
+    var addBtn = h('button', { class: 'btn small', type: 'button', text: '+ 添加模型覆盖', onclick: function () { addCustomModel(); } });
+    var fileInput = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none' });
+    fileInput.addEventListener('change', function () {
+      var f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var text = String(reader.result || '');
+        try { JSON.parse(text); } catch (e) { toast('JSON 文件解析失败：' + e.message, 'error'); return; }
+        addCustomModel(text, '');
+        toast('已载入模型 JSON：' + f.name, 'gold');
+      };
+      reader.onerror = function () { toast('读取 JSON 文件失败', 'error'); };
+      reader.readAsText(f);
+      fileInput.value = '';
+    });
+    var uploadBtn = h('button', { class: 'btn small ghost', type: 'button', text: '上传 JSON 文件', onclick: function () { fileInput.click(); } });
+    var sec = sectionShell('models', '09', '自定义模型覆盖（可选）', '默认会根据你上传的材质自动生成标准物品 / 方块模型；只有需要自定义模型结构时才在这里覆盖对应模型 JSON。实体模型不支持上传，统一使用内置人形 / 方块模板。', h('div', { class: 'inline-row' }, uploadBtn, addBtn));
+    sec.appendChild(fileInput);
+    modelListEl = h('div', { class: 'card-list' });
+    sec.appendChild(modelListEl);
+    renderModels();
+    return sec;
+  }
+
+  function buildExportSection() {
+    var sec = sectionShell('export', '10', '生成与导出完整模组工程', '一键下载完整工程 ZIP：包含 Gradle Wrapper、模组源码、资源文件、数据文件与 mixin 配置，解压后即可用 JDK 25 本地构建。');
+    var body = h('div');
+    exportSummaryEl = h('div', { class: 'note green' });
+    body.appendChild(exportSummaryEl);
+    var steps = h('div', { class: 'pv-export-steps' });
+    steps.appendChild(h('div', {}, h('b', { text: '1. 导出' }), '：点击下方按钮下载 <code>模组ID-版本-fabric-26.4-project.zip</code>，同时已内嵌 Gradle 9.9.4 Wrapper。'));
+    steps.appendChild(h('div', {}, h('b', { text: '2. 解压' }), ' 到任意空目录，确保 <code>gradlew</code>、<code>gradlew.bat</code>、<code>gradle/wrapper/</code> 与 <code>src/</code> 位于工程根目录。'));
+    steps.appendChild(h('div', {}, h('b', { text: '3. 安装 JDK 25' }), '（JAVA_HOME 指向 JDK 25），首次构建需要联网下载 Gradle 9.9.4、Loom 1.20.2、Minecraft 26.4 与 Fabric API 0.169.4+26.4。'));
+    steps.appendChild(h('div', {}, h('b', { text: '4. 构建' }), '：Windows 在工程目录运行 <code>gradlew.bat build</code>，macOS / Linux 运行 <code>./gradlew build</code>。'));
+    steps.appendChild(h('div', {}, h('b', { text: '5. 获取模组' }), '：构建产物位于 <code>build/libs/&lt;模组ID&gt;-&lt;版本&gt;.jar</code>。'));
+    steps.appendChild(h('div', {}, h('b', { text: '6. 游玩' }), '：在 Minecraft Java 26.4 中安装 Fabric Loader 0.20.1 与 Fabric API 0.169.4+26.4，将生成的 jar 放入 <code>mods</code> 文件夹。'));
+    body.appendChild(steps);
+    body.appendChild(h('div', { class: 'pv-export-row', style: 'margin-top:12px;max-width:420px' },
+      h('button', { class: 'btn gold export-btn', type: 'button', text: '导出工程 ZIP', onclick: exportZip })));
+    sec.appendChild(body);
+    return sec;
+  }
+
+  // ---------------------------------------------------------------- topbar / sidebar / preview
+  function updateCounts() {
+    SECTIONS.forEach(function (s) {
+      var el = document.getElementById('nav-count-' + s.id);
+      if (!el) return;
+      if (!s.count) { el.style.display = 'none'; return; }
+      var n = s.count();
+      el.textContent = String(n);
+      el.classList.toggle('has', n > 0);
+    });
+    if (exportSummaryEl) {
+      var parts = [];
+      if (S.items.length) parts.push(S.items.length + ' 个物品');
+      if (S.blocks.length) parts.push(S.blocks.length + ' 个普通方块');
+      if (specialCount()) parts.push(specialCount() + ' 个特殊方块');
+      if (S.recipes.length) parts.push(S.recipes.length + ' 个配方');
+      if (S.mobs.length) parts.push(S.mobs.length + ' 个生物');
+      if (enabledMixinCount()) parts.push(enabledMixinCount() + ' 个 Mixin 预设');
+      if (S.customModels.length) parts.push(S.customModels.length + ' 个模型覆盖');
+      exportSummaryEl.textContent = parts.length
+        ? '当前工程内容：' + parts.join('、') + '。导出包同时包含 fabric.mod.json、入口类、客户端类、资源与数据文件、Gradle Wrapper。'
+        : '当前为空工程：仅包含自定义模组信息、Gradle Wrapper 与最小 Fabric 入口，可直接构建作为起点。';
+    }
+  }
+  function refreshStructure() {
+    updateCounts();
+    if (recipeListEl) renderRecipes();
+    else updateCounts();
+    schedulePreview();
+  }
+
+  function updateNavActive(id) {
+    document.querySelectorAll('.nav-item').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.target === id);
+    });
+  }
+  function onScrollSpy() {
+    var current = 'info';
+    var marker = window.scrollY + 140;
+    SECTIONS.forEach(function (s) {
+      var el = document.getElementById('sec-' + s.id);
+      if (!el) return;
+      var top = el.getBoundingClientRect().top + window.scrollY;
+      if (top <= marker) current = s.id;
+    });
+    updateNavActive(current);
+  }
+
+  function openPreviewDrawer() {
+    document.body.classList.add('preview-open');
+    var bd = document.getElementById('backdrop');
+    if (bd) bd.classList.add('show');
+  }
+  function closePreviewDrawer() {
+    document.body.classList.remove('preview-open');
+    var bd = document.getElementById('backdrop');
+    if (bd) bd.classList.remove('show');
+  }
+
+  function buildTopbar() {
+    return h('header', { class: 'topbar' },
+      h('div', { class: 'brand' },
+        h('div', { class: 'brand-logo', html: LOGO_SVG }),
+        h('div', { class: 'brand-text' },
+          h('div', { class: 'brand-title', html: 'Minecraft <span>Mod Creation</span>' }),
+          h('div', { class: 'brand-sub', text: 'Minecraft Java 26.4 · Fabric 纯前端模组工程生成器' }))),
+      h('div', { class: 'top-actions' },
+        h('span', { class: 'status-chip', id: 'statusChip' }, h('span', { class: 'dot' }), h('span', { id: 'statusText', text: '正在生成…' })),
+        h('button', { class: 'btn ghost small', type: 'button', text: '载入示例', title: '载入一个包含全部功能类型的示例模组', onclick: loadDemo }),
+        h('button', { class: 'btn ghost small preview-toggle', type: 'button', text: '文件预览', onclick: openPreviewDrawer }),
+        h('button', { class: 'btn primary small export-btn', type: 'button', text: '导出 ZIP', onclick: exportZip })));
+  }
+
+  function buildSidebar() {
+    var nav = h('nav', { class: 'nav' });
+    SECTIONS.forEach(function (s) {
+      var item = h('button', { class: 'nav-item', type: 'button', dataset: null }, '');
+      item.dataset.target = s.id;
+      item.appendChild(h('span', { class: 'nav-num', text: s.num }));
+      item.appendChild(h('span', { class: 'nav-label', text: s.label }));
+      var cnt = h('span', { class: 'nav-count', id: 'nav-count-' + s.id, text: '0' });
+      if (!s.count) cnt.style.display = 'none';
+      item.appendChild(cnt);
+      item.addEventListener('click', function () {
+        var el = document.getElementById('sec-' + s.id);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        updateNavActive(s.id);
+      });
+      nav.appendChild(item);
+    });
+    var tip = h('div', { class: 'side-tip' });
+    tip.innerHTML = '<b>已锁定工具链</b><br>Minecraft 26.4 · Fabric Loader 0.20.1<br>Fabric API 0.169.4+26.4<br>Loom 1.20.2 · Gradle 9.9.4 · Java 25<br><br>所有生成模板均已通过 Loom 编译验证；下载 ZIP 后本地运行 <code>gradlew.bat build</code> 即可构建。';
+    return h('aside', { class: 'sidebar' }, h('div', { class: 'side-panel' }, h('div', { class: 'side-title', text: '工程内容' }), nav, tip));
+  }
+
+  function buildPreviewPanel() {
+    var panel = h('aside', { class: 'preview', id: 'previewPanel' });
+    var head = h('div', { class: 'preview-head' },
+      h('h3', { text: '实时工程预览' }),
+      h('button', { class: 'btn tiny ghost preview-close', type: 'button', text: '关闭', onclick: closePreviewDrawer }));
+    var body = h('div', { class: 'preview-body' });
+
+    pv.status = h('div', { class: 'pv-status', text: '正在生成工程预览…' });
+    body.appendChild(pv.status);
+    pv.errorsBox = h('ul', { class: 'pv-errors' });
+    body.appendChild(pv.errorsBox);
+
+    body.appendChild(h('div', { class: 'pv-section-title', text: '工程统计' }));
+    pv.stats = h('div', { class: 'pv-stats' });
+    body.appendChild(pv.stats);
+
+    var cmd = h('div', { class: 'pv-command' });
+    cmd.appendChild(h('span', { class: 'cmd-label', text: '本地构建命令' }));
+    pv.cmdText = h('span', { class: 'cmd-text', style: 'white-space:pre-wrap' });
+    cmd.appendChild(pv.cmdText);
+    cmd.appendChild(h('button', { class: 'btn tiny ghost', type: 'button', style: 'position:absolute;top:6px;right:6px', text: '复制', onclick: function () { copyText(pv.cmdPlain || ''); } }));
+    body.appendChild(cmd);
+
+    body.appendChild(h('div', { class: 'pv-section-title', text: '工程文件' }));
+    var search = h('input', { class: 'file-search', type: 'text', placeholder: '搜索文件名，如 ruby、fabric.mod.json…', spellcheck: 'false', autocomplete: 'off' });
+    search.addEventListener('input', function () { fileSearch = search.value; renderTree(); });
+    body.appendChild(search);
+    pv.tree = h('div', { class: 'file-tree' });
+    body.appendChild(pv.tree);
+
+    pv.fileBox = h('div', { class: 'pv-file' });
+    body.appendChild(pv.fileBox);
+
+    pv.exportInfo = h('div', { class: 'hint' });
+    body.appendChild(pv.exportInfo);
+    body.appendChild(h('div', { class: 'pv-export-row' },
+      h('button', { class: 'btn gold export-btn', type: 'button', text: '导出工程 ZIP', onclick: exportZip })));
+    var steps = h('div', { class: 'pv-export-steps' });
+    steps.innerHTML = '<b>导出后：</b>解压 ZIP → 使用 <code>JDK 25</code> 运行 <code>gradlew.bat build</code>（Windows）或 <code>./gradlew build</code> → 取 <code>build/libs/</code> 下的 jar 放入 Minecraft 26.4 + Fabric 的 mods 目录。';
+    body.appendChild(steps);
+
+    panel.appendChild(head);
+    panel.appendChild(body);
+    pv.body = body;
+    return panel;
+  }
+
+  // ---------------------------------------------------------------- demo content
+  function pixelTexture(rows, palette, w, h) {
+    w = w || 16; h = h || 16;
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    var ctx = c.getContext('2d');
+    for (var y = 0; y < rows.length && y < h; y++) {
+      var row = rows[y];
+      for (var x = 0; x < row.length && x < w; x++) {
+        var ch = row[x];
+        if (ch === '.' || ch === ' ') continue;
+        var col = palette[ch];
+        if (!col) continue;
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    return canvasToUpload(c, w === h ? '' : '');
+  }
+  function canvasToUpload(canvas, name) {
+    var url = canvas.toDataURL('image/png');
+    var b64 = url.split(',')[1];
+    var bytes = bytesFromBase64(b64);
+    return { name: name || 'demo.png', bytes: bytes, url: url, width: canvas.width, height: canvas.height, square: canvas.width === canvas.height, warn: '' };
+  }
+  function demoRubyTexture(palette, seed) {
+    // 16x16 gem with highlight
+    return pixelTexture([
+      '................',
+      '.....dddddd.....',
+      '....dhhllllb....',
+      '...dhlllllllb...',
+      '..dhlllggllllb..',
+      '..dllggggggllb..',
+      '.dhllgggggglllb.',
+      '.dlllgggggglllb.',
+      '.dllllggggllllb.',
+      '.bdllllgglllllb.',
+      '..bdlllllllllb..',
+      '..bbdlllllllbb..',
+      '...bbdllllbbb...',
+      '....bbddbbbb....',
+      '.....bbbbb......',
+      '................'
+    ], { d: '#6e1018', b: '#9c1b28', l: '#e0384a', g: '#ff8a95', h: '#ffd7db' });
+  }
+  function demoBlockTexture(base, light, dark, accent) {
+    var rows = [
+      'llllllllllllllll',
+      'lbbbbbbbbbbbbbbd',
+      'lbddbbbbbbbbbbdd',
+      'lbdlbbbbbbbbbbdd',
+      'lbbdbbbaaaabbbdd',
+      'lbbbbbaaaaaabbbd',
+      'lbbbbaalllaaabbd',
+      'lbbbbaalllaaabbd',
+      'lbbbbaaaaaaabbbd',
+      'lbbbbbaccaaaabbd',
+      'lbbbbbbaaaabbbdd',
+      'lbbbbbbbbbbbbbdd',
+      'lbbbbbbbbbbbbbbd',
+      'lbbbbbbbbbbbbbbd',
+      'lbbbbbbbbbbbbbbd',
+      'dddddddddddddddd'
+    ];
+    return pixelTexture(rows, { l: light, b: base, d: dark, a: accent, c: '#ffffff' });
+  }
+  function demoHumanoidTexture() {
+    var c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    var ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 64, 64);
+    // base tint regions: head, body, arms, legs in classic 64x64 layout
+    function box(x, y, w, h, col) { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); }
+    // head (top/face area) 8x8 at (8,8), overlay (40,8)
+    box(8, 8, 8, 8, '#3f8f3a');
+    box(40, 8, 8, 8, '#4aa844');
+    // face features
+    box(10, 12, 1, 1, '#141414'); box(13, 12, 1, 1, '#141414');
+    box(11, 14, 2, 1, '#7a1414');
+    // ruby eyes glow
+    box(10, 12, 1, 1, '#ff4a5a'); box(13, 12, 1, 1, '#ff4a5a');
+    // body 8x12 at (16,16), overlay (16,32)
+    box(16, 16, 8, 12, '#2f7a2c');
+    box(16, 32, 8, 12, '#3f8f3a');
+    box(20, 20, 4, 4, '#d02a3a');
+    // arms 4x12 at (40,16) and overlay (40,32)
+    box(40, 16, 4, 12, '#3f8f3a');
+    box(44, 16, 4, 12, '#4aa844');
+    box(40, 32, 16, 4, '#4aa844');
+    // legs 4x12 at (0,16), (4,16), overlay (0,32)
+    box(0, 16, 4, 12, '#27486e');
+    box(4, 16, 4, 12, '#2f5a8a');
+    box(0, 32, 8, 4, '#2f5a8a');
+    // feet
+    box(0, 26, 4, 2, '#1d2a3a'); box(4, 26, 4, 2, '#1d2a3a');
+    return canvasToUpload(c, 'ruby_zombie.png');
+  }
+  function demoCubeTexture() {
+    return pixelTexture([
+      'llllllllllllllll',
+      'lggggggggggggggd',
+      'lggggggggggggggd',
+      'lggkgggggggkgggd',
+      'lggkkggggggkkggd',
+      'lggkkggggggkkggd',
+      'lggggggggggggggd',
+      'lgggggkkkkgggggd',
+      'lggggkkkkkkggggd',
+      'lgggggkkkkgggggd',
+      'lggggggggggggggd',
+      'lggggggggggggggd',
+      'lggggggggggggggd',
+      'lggggggggggggggd',
+      'lggggggggggggggd',
+      'dddddddddddddddd'
+    ], { l: '#c23a4a', g: '#e0384a', k: '#2a0c12', d: '#8a1c2a' });
+  }
+  function demoCropTexture(stage) {
+    var c = document.createElement('canvas');
+    c.width = 16; c.height = 16;
+    var ctx = c.getContext('2d');
+    var heights = [3, 6, 10, 14];
+    var hgt = heights[stage];
+    var stem = stage < 3 ? '#3f8c27' : '#2f6b1e';
+    for (var y = 15; y > 15 - hgt; y--) {
+      ctx.fillStyle = stem;
+      ctx.fillRect(7, y, 2, 1);
+    }
+    var leafCol = stage < 2 ? '#67c93f' : '#4aa844';
+    for (var i = 0; i < 2 + stage; i++) {
+      ctx.fillStyle = leafCol;
+      var ly = 15 - Math.floor((i + 1) * hgt / (3 + stage));
+      if (i % 2 === 0) ctx.fillRect(4, ly, 3, 1); else ctx.fillRect(9, ly, 3, 1);
+    }
+    if (stage === 3) {
+      ctx.fillStyle = '#e0384a'; ctx.fillRect(5, 4, 3, 3); ctx.fillRect(9, 7, 3, 3);
+      ctx.fillStyle = '#ffb3ba'; ctx.fillRect(6, 5, 1, 1); ctx.fillRect(10, 8, 1, 1);
+    }
+    return canvasToUpload(c, 'ruby_crop_stage' + stage + '.png');
+  }
+  function demoGuiTexture() {
+    var c = document.createElement('canvas');
+    c.width = 176; c.height = 166;
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#c6c6c6'; ctx.fillRect(0, 0, 176, 166);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 176, 3); ctx.fillRect(0, 0, 3, 166);
+    ctx.fillStyle = '#555555'; ctx.fillRect(0, 163, 176, 3); ctx.fillRect(173, 0, 3, 166);
+    ctx.fillStyle = '#8b8b8b';
+    for (var r = 0; r < 3; r++) for (var col = 0; col < 3; col++) {
+      var x = 62 + col * 18, y = 17 + r * 18;
+      ctx.fillStyle = '#373737'; ctx.fillRect(x, y, 18, 18);
+      ctx.fillStyle = '#8b8b8b'; ctx.fillRect(x + 1, y + 1, 16, 16);
+      ctx.fillStyle = '#373737'; ctx.fillRect(x + 1, y + 1, 16, 1); ctx.fillRect(x + 1, y + 1, 1, 16);
+    }
+    // player inventory 3x9 + hotbar
+    for (var pr = 0; pr < 3; pr++) for (var pc = 0; pc < 9; pc++) {
+      var px = 8 + pc * 18, py = 84 + pr * 18;
+      ctx.fillStyle = '#373737'; ctx.fillRect(px, py, 18, 18);
+      ctx.fillStyle = '#8b8b8b'; ctx.fillRect(px + 1, py + 1, 16, 16);
+      ctx.fillStyle = '#373737'; ctx.fillRect(px + 1, py + 1, 16, 1); ctx.fillRect(px + 1, py + 1, 1, 16);
+    }
+    for (var hb = 0; hb < 9; hb++) {
+      var hx = 8 + hb * 18, hy = 142;
+      ctx.fillStyle = '#373737'; ctx.fillRect(hx, hy, 18, 18);
+      ctx.fillStyle = '#8b8b8b'; ctx.fillRect(hx + 1, hy + 1, 16, 16);
+      ctx.fillStyle = '#373737'; ctx.fillRect(hx + 1, hy + 1, 16, 1); ctx.fillRect(hx + 1, hy + 1, 1, 16);
+    }
+    return canvasToUpload(c, 'ruby_chest_gui.png');
+  }
+
+  function loadDemo() {
+    try {
+      var tIcon = demoBlockTexture('#c22a3a', '#e84a5a', '#7a1420', '#ffd7db');
+      var tRuby = demoRubyTexture();
+      var tSword = pixelTexture([
+        '............llll',
+        '...........lhhld',
+        '..........lhhld.',
+        '.........lhhld..',
+        '........lhhld...',
+        '.......lhhld....',
+        '......lhhld.....',
+        '..gg.lhhld......',
+        '..ggghhld.......',
+        '...gggl.........',
+        '..dgggggg.......',
+        '.dg.dgggg.......',
+        'dg...dgg........',
+        'd...............',
+        '................',
+        '................'
+      ], { l: '#e0384a', h: '#ffb3ba', d: '#7a1420', g: '#f5c84b' });
+      var tApple = pixelTexture([
+        '................',
+        '.......gg.......',
+        '......gg........',
+        '.....rrrrrr.....',
+        '...rrrrrrrrrr...',
+        '..rrrrrrrrrrrr..',
+        '..rrrllrrrrrrr..',
+        '..rrlllrrrrrrr..',
+        '..rrllrrrrrrrr..',
+        '..rrrrrrrrrrrr..',
+        '..rrrrrrrrrrrr..',
+        '...rrrrrrrrrr...',
+        '....rrrrrrrr....',
+        '.....rrddrr.....',
+        '......rrrd......',
+        '................'
+      ], { r: '#e0384a', l: '#ffd7db', d: '#7a1420', g: '#4aa844' });
+      var tHelmet = pixelTexture([
+        '................',
+        '................',
+        '....dddddddd....',
+        '...dlllllllld...',
+        '..dlhhllllllld..',
+        '..dlllllllllld..',
+        '..dlllllllllld..',
+        '..dlllggggllld..',
+        '..dllgggggglld..',
+        '..dggggggggggd..',
+        '..dggggggggggd..',
+        '..dggggggggggd..',
+        '..dggggggggggd..',
+        '..ddggggggggdd..',
+        '...dddddddddd...',
+        '................'
+      ], { l: '#ff8a95', h: '#ffd7db', d: '#7a1420', g: '#c22a3a' });
+      var tBlock = demoBlockTexture('#b8202f', '#e84a5a', '#6e1018', '#ffd7db');
+      var tOre = demoBlockTexture('#5f6470', '#878d99', '#343841', '#e84a5a');
+      var tFlower = pixelTexture([
+        '................',
+        '......rr........',
+        '.....rrrr.......',
+        '....rrrrrr......',
+        '.....rrrr.......',
+        '......rr........',
+        '......gg........',
+        '.....lgg........',
+        '......ggl.......',
+        '......gg........',
+        '.....lgg........',
+        '......gg........',
+        '......gg........',
+        '......gg........',
+        '.....gggg.......',
+        '................'
+      ], { r: '#e0384a', g: '#4aa844', l: '#8be25d' });
+      var tLampOff = demoBlockTexture('#3a3f48', '#5a626e', '#1c2026', '#2a2f36');
+      var tLampOn = demoBlockTexture('#f5c84b', '#ffe89a', '#b8871a', '#fff7d6');
+      var tAltar = demoBlockTexture('#6d5a2a', '#c9a84a', '#3a2f12', '#f5c84b');
+      var tZombie = demoHumanoidTexture();
+      var tCube = demoCubeTexture();
+      var tCrop0 = demoCropTexture(0), tCrop1 = demoCropTexture(1), tCrop2 = demoCropTexture(2), tCrop3 = demoCropTexture(3);
+      var tChest = demoBlockTexture('#8a5a2b', '#b07a3f', '#4f3014', '#f5c84b');
+      var tChestGui = demoGuiTexture();
+
+      S.mod.id = 'rubymod'; S.mod.name = '红宝石模组'; S.mod.version = '1.0.0'; S.mod.package = 'com.example.rubymod';
+      S.mod.authors = 'Mod Creation'; S.mod.description = '使用 Minecraft Mod Creation 生成的示例模组：红宝石装备、矿石、作物、容器、红石灯、祭坛与生物。'; S.mod.license = 'MIT'; S.mod.icon = tIcon;
+      lastAutoPkg = 'com.example.rubymod'; lastNs = 'rubymod';
+
+      S.items = [
+        { _key: nk(), id: 'ruby', name: '红宝石', kind: 'basic', texture: tRuby, stackSize: 64, rarity: 'rare', fireproof: false },
+        { _key: nk(), id: 'ruby_sword', name: '红宝石剑', kind: 'tool', texture: tSword, toolType: 'sword', material: 'diamond', attackDamage: 4, attackSpeed: -2.2, rarity: 'rare', fireproof: false },
+        { _key: nk(), id: 'ruby_apple', name: '红宝石苹果', kind: 'food', texture: tApple, stackSize: 16, nutrition: 8, saturation: 12.8, eatSeconds: 1.6, alwaysEat: true, rarity: 'epic', fireproof: false, effects: [{ effect: 'regeneration', duration: 5, amplifier: 1, probability: 1 }, { effect: 'absorption', duration: 60, amplifier: 0, probability: 1 }] },
+        { _key: nk(), id: 'ruby_helmet', name: '红宝石头盔', kind: 'armor', texture: tHelmet, slot: 'helmet', armorMaterial: 'diamond', rarity: 'uncommon', fireproof: false }
+      ];
+      S.blocks = [
+        { _key: nk(), id: 'ruby_block', name: '红宝石块', shape: 'cube_all', texture: tBlock, hardness: 5, resistance: 6, sound: 'metal', light: 0, requiresTool: true, toolType: 'pickaxe', tier: 'iron', drops: { mode: 'self', item: '', count: 1 } },
+        { _key: nk(), id: 'ruby_ore', name: '红宝石矿石', shape: 'cube_all', texture: tOre, hardness: 3, resistance: 3, sound: 'stone', light: 0, requiresTool: true, toolType: 'pickaxe', tier: 'stone', drops: { mode: 'item', item: 'rubymod:ruby', count: 2 } },
+        { _key: nk(), id: 'ruby_flower', name: '红宝石花', shape: 'cross', texture: tFlower, hardness: 0, resistance: 0, sound: 'grass', light: 0, requiresTool: false, toolType: 'pickaxe', tier: 'none', drops: { mode: 'self', item: '', count: 1 } },
+        { _key: nk(), id: 'ruby_slab', name: '红宝石台阶', shape: 'slab', texture: tBlock, hardness: 5, resistance: 6, sound: 'metal', light: 0, requiresTool: true, toolType: 'pickaxe', tier: 'iron', drops: { mode: 'self', item: '', count: 1 } }
+      ];
+      S.recipes = [
+        { _key: nk(), id: 'ruby_block_recipe', type: 'crafting_shaped', cells: ['rubymod:ruby', 'rubymod:ruby', 'rubymod:ruby', 'rubymod:ruby', 'rubymod:ruby', 'rubymod:ruby', 'rubymod:ruby', 'rubymod:ruby', 'rubymod:ruby'], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby_block', count: 1 }, cookingtime: '', experience: '', group: '' },
+        { _key: nk(), id: 'ruby_from_block', type: 'crafting_shapeless', cells: ['', '', '', '', '', '', '', '', ''], ingredients: ['rubymod:ruby_block'], ingredient: '', result: { id: 'rubymod:ruby', count: 9 }, cookingtime: '', experience: '', group: '' },
+        { _key: nk(), id: 'ruby_slab_recipe', type: 'crafting_shaped', cells: ['', '', '', 'rubymod:ruby_block', 'rubymod:ruby_block', 'rubymod:ruby_block', '', '', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby_slab', count: 6 }, cookingtime: '', experience: '', group: '' },
+        { _key: nk(), id: 'ruby_sword_recipe', type: 'crafting_shaped', cells: ['', 'rubymod:ruby', '', '', 'rubymod:ruby', '', '', 'minecraft:stick', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby_sword', count: 1 }, cookingtime: '', experience: '', group: '' },
+        { _key: nk(), id: 'ruby_smelting', type: 'smelting', cells: ['', '', '', '', '', '', '', '', ''], ingredients: [''], ingredient: 'rubymod:ruby_ore', result: { id: 'rubymod:ruby', count: 1 }, cookingtime: 200, experience: 0.7, group: '' }
+      ];
+      S.mobs = [
+        { _key: nk(), id: 'ruby_zombie', name: '红宝石僵尸', model: 'humanoid', behavior: 'hostile', texture: tZombie, health: 24, damage: 4, speed: 0.25, followRange: 24, burnsInSunlight: true, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 2 }, { item: 'minecraft:rotten_flesh', min: 1, max: 1 }], xp: 7, spawnEgg: true, naturalSpawn: { enabled: true, weight: 20, minGroup: 1, maxGroup: 3 } },
+        { _key: nk(), id: 'ruby_slime', name: '红宝石史莱姆', model: 'cube', behavior: 'hostile', texture: tCube, health: 16, damage: 3, speed: 0.3, followRange: 16, burnsInSunlight: false, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 1 }], xp: 5, spawnEgg: true, naturalSpawn: { enabled: true, weight: 10, minGroup: 1, maxGroup: 2 } }
+      ];
+      S.container = { id: 'ruby_chest', name: '红宝石储物箱', texture: tChest, guiTexture: tChestGui, hardness: 2.5, resistance: 2.5, sound: 'wood' };
+      S.redstone = { id: 'ruby_lamp', name: '红宝石灯', texture: tLampOff, texturePowered: tLampOn, hardness: 3, resistance: 3, sound: 'metal' };
+      S.crop = { id: 'ruby_crop', name: '红宝石作物', seedsId: 'ruby_seeds', seedsName: '红宝石种子', textures: [tCrop0, tCrop1, tCrop2, tCrop3], product: 'rubymod:ruby', hardness: 0, sound: 'crop' };
+      S.altar = { id: 'ruby_altar', name: '红宝石祭坛', texture: tAltar, requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 0, particle: 'happy_villager', activationSound: 'amethyst_chime', hardness: 3.5, resistance: 3.5, sound: 'stone' };
+      S.mixins = {
+        blockBreakSpeed: { enabled: true, multiplier: 1.5, blocks: ['minecraft:stone', 'minecraft:deepslate'] },
+        itemMaxStack: { enabled: true, items: [{ item: 'minecraft:ender_pearl', max: 64 }] },
+        mobMaxHealth: { enabled: true, multiplier: 1.5, mobs: ['minecraft:zombie'] }
+      };
+      S.customModels = [];
+
+      openCards = {};
+      S.items.forEach(function (it) { openCards[it._key] = true; });
+      S.blocks.forEach(function (b) { openCards[b._key] = true; });
+      S.recipes.forEach(function (r) { openCards[r._key] = true; });
+      S.mobs.forEach(function (m) { openCards[m._key] = true; });
+      selectedCraftCell = 0;
+      previewPath = null;
+      fileSearch = '';
+      var searchEl = document.querySelector('.file-search');
+      if (searchEl) searchEl.value = '';
+
+      renderInfo();
+      renderItems();
+      renderBlocks();
+      renderRecipes();
+      renderMobs();
+      renderSpecial();
+      renderMixins();
+      renderModels();
+      updateCounts();
+      runPreview();
+      toast('已载入示例模组「红宝石模组」，包含全部功能类型', 'gold');
+    } catch (e) {
+      toast('载入示例失败：' + (e && e.message ? e.message : e), 'error');
+    }
+  }
+
+  // ---------------------------------------------------------------- init
+  var mixinRootEl = null;
+
+  function init() {
+    var app = document.getElementById('app');
+    if (!app) return;
+    app.replaceChildren();
+
+    var backdrop = h('div', { class: 'backdrop', id: 'backdrop', onclick: closePreviewDrawer });
+    document.body.appendChild(backdrop);
+
+    var datalists = h('div', { style: 'display:none' },
+      h('datalist', { id: 'dl-items' }), h('datalist', { id: 'dl-blocks' }), h('datalist', { id: 'dl-mobs' }), h('datalist', { id: 'dl-models' }),
+      h('datalist', { id: 'dl-license' }, ['MIT', 'Apache-2.0', 'GPL-3.0', 'LGPL-3.0', 'MPL-2.0', 'CC0-1.0', 'All-Rights-Reserved'].map(function (l) { return h('option', { value: l }); })));
+    document.body.appendChild(datalists);
+
+    app.appendChild(buildTopbar());
+
+    var shell = h('div', { class: 'shell' });
+    shell.appendChild(buildSidebar());
+
+    var content = h('main', { class: 'content' });
+    var errorBar = h('div', { class: 'error-bar', id: 'errorBar' });
+    content.appendChild(errorBar);
+
+    // 01 info
+    var infoSec = sectionShell('info', '01', '自定义模组信息', '模组 ID、名称、版本、作者、简介、协议与图标都会写入 fabric.mod.json 与工程资源，是生成模组的第一步。');
+    infoBodyEl = h('div');
+    infoSec.appendChild(infoBodyEl);
+    renderInfo();
+    content.appendChild(infoSec);
+
+    content.appendChild(buildVersionSection());
+    content.appendChild(buildItemsSection());
+    content.appendChild(buildBlocksSection());
+    content.appendChild(buildRecipesSection());
+    content.appendChild(buildMobsSection());
+    content.appendChild(buildSpecialSection());
+    content.appendChild(buildMixinsSection());
+    content.appendChild(buildModelsSection());
+    content.appendChild(buildExportSection());
+
+    shell.appendChild(content);
+    shell.appendChild(buildPreviewPanel());
+    app.appendChild(shell);
+
+    app.appendChild(h('div', { class: 'toasts', id: 'toasts' }));
+
+    var footer = h('footer', { class: 'footer' },
+      h('span', { html: '<b>Minecraft Mod Creation</b> · 纯前端 Fabric 26.4 模组工程生成器 · 所有生成代码均通过 Loom 1.20.2 编译验证' }),
+      h('span', { html: '工具链：<code>MC 26.4</code> · <code>Fabric Loader 0.20.1</code> · <code>Fabric API 0.169.4+26.4</code> · <code>Loom 1.20.2</code> · <code>Gradle 9.9.4</code> · <code>Java 25</code>' }));
+    app.appendChild(footer);
+
+    updateCounts();
+    updateNavActive('info');
+    window.addEventListener('scroll', onScrollSpy, { passive: true });
+    window.addEventListener('resize', onScrollSpy);
+
+    // initial preview (minimal valid project)
+    updateDatalists();
+    runPreview();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
