@@ -2084,6 +2084,9 @@ body.view-export .topbar .export-btn { display: none !important; }
 
     var tabRefs = [];
     blocks.forEach(function (b) { tabRefs.push('ModBlocks.' + field(b.id) + '_ITEM'); });
+    if (container) tabRefs.push('ModBlocks.' + field(container.id) + '_ITEM');
+    if (redstone) tabRefs.push('ModBlocks.' + field(redstone.id) + '_ITEM');
+    if (altar) tabRefs.push('ModBlocks.' + field(altar.id) + '_ITEM');
     crafters.forEach(function (c) { tabRefs.push('ModBlocks.' + field(c.id) + '_ITEM'); });
     rituals.forEach(function (rt) { tabRefs.push('ModBlocks.' + field(rt.id) + '_ITEM'); });
     items.forEach(function (it) { tabRefs.push('ModItems.' + field(it.id)); });
