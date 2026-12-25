@@ -3204,6 +3204,7 @@
         var compactSlotSize = rows >= 5 ? 11 : (rows === 4 ? 14 : 18);
         var compactItemSize = compactSlotSize - 2;
         var compactScale = compactItemSize / 16;
+        var compactTextScale = Math.max(compactScale, 0.65);
         var crafterCustomGui = hasBytes(c.guiTexture) || !isDefaultCrafterLayout(c);
         var guiExpr = crafterCustomGui
           ? 'Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "textures/gui/container/' + c.id + '.png")'
@@ -3239,7 +3240,8 @@
           ? '    private static final int COMPACT_SLOTS = ' + scmenu + '.GRID_COUNT;\n' +
             '    private static final int COMPACT_SLOT_SIZE = ' + compactSlotSize + ';\n' +
             '    private static final int COMPACT_ITEM_SIZE = ' + compactItemSize + ';\n' +
-            '    private static final float COMPACT_ITEM_SCALE = ' + compactScale + 'F;\n'
+            '    private static final float COMPACT_ITEM_SCALE = ' + compactScale + 'F;\n' +
+            '    private static final float COMPACT_TEXT_SCALE = ' + compactTextScale + 'F;\n'
           : '';
         var compactMethods = compactScreen
           ? '\n' +
@@ -3300,7 +3302,16 @@
             '            }\n' +
             '            if (stack.getCount() != 1 || this.overrideCount != null) {\n' +
             '                String count = this.overrideCount != null ? this.overrideCount : String.valueOf(stack.getCount());\n' +
-            '                graphics.text(this.minecraft.font, count, ix + COMPACT_ITEM_SIZE - this.minecraft.font.width(count), iy + COMPACT_ITEM_SIZE - 7, -1, true);\n' +
+            '                int countWidth = this.minecraft.font.width(count);\n' +
+            '                float countScale = COMPACT_TEXT_SCALE;\n' +
+            '                if (countWidth > 0 && countWidth * countScale > COMPACT_ITEM_SIZE - 1) {\n' +
+            '                    countScale = (COMPACT_ITEM_SIZE - 1) / (float) countWidth;\n' +
+            '                }\n' +
+            '                graphics.pose().pushMatrix();\n' +
+            '                graphics.pose().translate((float) ix + COMPACT_ITEM_SIZE - countWidth * countScale, (float) iy + COMPACT_ITEM_SIZE - 7.0F * countScale);\n' +
+            '                graphics.pose().scale(countScale, countScale);\n' +
+            '                graphics.text(this.minecraft.font, count, 0, 0, -1, true);\n' +
+            '                graphics.pose().popMatrix();\n' +
             '            }\n' +
             '        }\n\n' +
             '        private void drawCompactHighlight(GuiGraphicsExtractor graphics) {\n' +
