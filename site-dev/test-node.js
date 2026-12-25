@@ -178,6 +178,13 @@ function subsetConfig(kind) {
     base.recipes = [
       { id: 'test_station_compact', type: 'station', station: 'test_grid', pattern: ['AA', 'BB'], key: { A: 'minecraft:oak_planks', B: 'minecraft:stick' }, result: { id: 'minecraft:wooden_sword', count: 1 } },
     ];
+  } else if (kind === 'compact5') {
+    base.crafters = [
+      { id: 'test_grid5', name: 'Test Grid 5', texture: png(), cols: 5, rows: 5, gridX: 30, gridY: 17, resultX: 124, resultY: 35 },
+    ];
+    base.recipes = [
+      { id: 'test_station_compact5', type: 'station', station: 'test_grid5', pattern: ['A   A', ' A A ', '  B  ', ' A A ', 'A   A'], key: { A: 'minecraft:oak_planks', B: 'minecraft:stick' }, result: { id: 'minecraft:wooden_sword', count: 1 } },
+    ];
   } else if (kind === 'mixin') {
     base.mixins = {
       blockBreakSpeed: { enabled: true, multiplier: 3, blocks: ['minecraft:stone'] },

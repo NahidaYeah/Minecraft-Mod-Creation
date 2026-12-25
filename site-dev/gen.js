@@ -161,19 +161,20 @@
       var cols = strictInt(c.cols, 3);
       var rows = strictInt(c.rows, 3);
       if (!(cols >= 1 && cols <= 6)) errors.push(label + ' 网格列数需为 1-6 的整数');
-      if (!(rows >= 1 && rows <= 4)) errors.push(label + ' 网格行数需为 1-4 的整数');
+      if (!(rows >= 1 && rows <= 5)) errors.push(label + ' 网格行数需为 1-5 的整数');
       var gx = strictInt(c.gridX, 30);
       var gy = strictInt(c.gridY, 17);
       var rx = strictInt(c.resultX, 124);
       var ry = strictInt(c.resultY, 35);
       var coordsOk = [gx, gy, rx, ry].every(function (v) { return Number.isFinite(v) && v >= 8; });
       if (!coordsOk) errors.push(label + ' GUI 坐标无效（需为不小于 8 的整数）');
-      if (coordsOk && cols >= 1 && cols <= 6 && rows >= 1 && rows <= 4) {
-        var compactGrid = rows === 4;
-        var gridStep = compactGrid ? 14 : 18;
+      if (coordsOk && cols >= 1 && cols <= 6 && rows >= 1 && rows <= 5) {
+        var compactGrid = rows >= 4;
+        var gridStep = rows >= 5 ? 11 : (rows === 4 ? 14 : 18);
         if (gx + cols * gridStep > 168) errors.push(label + ' 网格超出 GUI 宽度（X + 列数×' + gridStep + ' 需 ≤ 168）');
         if (compactGrid) {
-          if (gy < 15 || gy > 17) errors.push(label + ' 4 行紧凑网格的 Y 需在 15-17 之间（避免遮挡标题与物品栏文字）');
+          var maxGridY = 73 - rows * gridStep;
+          if (gy < 15 || gy > maxGridY) errors.push(label + ' ' + rows + ' 行紧凑网格的 Y 需在 15-' + maxGridY + ' 之间（避免遮挡标题与物品栏文字）');
         } else if (gy + rows * 18 > 84) {
           errors.push(label + ' 网格超出 GUI 上半区（Y + 行数×18 需 ≤ 84，避免遮挡玩家背包）');
         }
@@ -184,7 +185,7 @@
       var resistance = c.resistance === undefined || c.resistance === '' ? 2.5 : Number(c.resistance);
       if (!isFinite(hardness) || hardness < 0) errors.push(label + ' 硬度不能为负');
       if (!isFinite(resistance) || resistance < 0) errors.push(label + ' 抗爆性不能为负');
-      if (isId(c.id)) crafterMap[c.id] = { cols: clamp(intOr(c.cols, 3), 1, 6), rows: clamp(intOr(c.rows, 3), 1, 4) };
+      if (isId(c.id)) crafterMap[c.id] = { cols: clamp(intOr(c.cols, 3), 1, 6), rows: clamp(intOr(c.rows, 3), 1, 5) };
     });
 
     rituals.forEach(function (rt, i) {
@@ -411,13 +412,14 @@
       var n = v === undefined || v === null || v === '' ? d : Number(v);
       return Math.max(8, Math.round(isFinite(n) ? n : d));
     }
-    var rows = clamp(ji(c && c.rows, 3), 1, 4);
+    var rows = clamp(ji(c && c.rows, 3), 1, 5);
     var compact = rows >= 4;
+    var step = !compact ? 18 : (rows >= 5 ? 11 : 14);
     return {
       cols: clamp(ji(c && c.cols, 3), 1, 6),
       rows: rows,
       compact: compact,
-      step: compact ? 14 : 18,
+      step: step,
       gridX: coord(c && c.gridX, 30),
       gridY: coord(c && c.gridY, 17),
       resultX: coord(c && c.resultX, 124),
@@ -555,13 +557,13 @@
       rect(x + 16, y, 1, 17, 2);
       rect(x, y + 16, 17, 1, 2);
     }
-    function compactSlot(x, y) {
+    function compactSlot(x, y, size) {
       var fx = x - 1, fy = y - 1;
-      rect(fx, fy, 14, 14, 5);
-      rect(fx, fy, 13, 1, 6);
-      rect(fx, fy, 1, 13, 6);
-      rect(fx + 13, fy + 1, 1, 13, 2);
-      rect(fx + 1, fy + 13, 13, 1, 2);
+      rect(fx, fy, size, size, 5);
+      rect(fx, fy, size - 1, 1, 6);
+      rect(fx, fy, 1, size - 1, 6);
+      rect(fx + size - 1, fy + 1, 1, size - 1, 2);
+      rect(fx + 1, fy + size - 1, size - 1, 1, 2);
     }
     function bigSlot(x, y) {
       var fx = x - 5, fy = y - 5;
@@ -579,10 +581,10 @@
     var l = crafterLayout({ cols: cols, rows: rows, gridX: gridX, gridY: gridY, resultX: resultX, resultY: resultY });
     var gx = l.gridX, gy = l.gridY, rx = l.resultX, ry = l.resultY;
     var step = l.step;
-    // crafting grid (4 rows use compact 14px cells so the grid fits between labels)
+    // crafting grid (4+ rows use compact cells: 14px for 4 rows, 11px for 5 rows, so the grid fits between labels)
     for (var gr = 0; gr < l.rows; gr++) {
       for (var gc = 0; gc < l.cols; gc++) {
-        if (l.compact) compactSlot(gx + gc * step, gy + gr * step);
+        if (l.compact) compactSlot(gx + gc * step, gy + gr * step, step);
         else slot(gx + gc * step, gy + gr * step);
       }
     }
@@ -1941,9 +1943,9 @@
       var cbe = cpcl + 'CrafterBlockEntity';
       var cblock = cpcl + 'CrafterBlock';
       var cols = clamp(ji(c.cols, 3), 1, 6);
-      var rows = clamp(ji(c.rows, 3), 1, 4);
-      var compactGrid = rows === 4;
-      var gridStep = compactGrid ? 14 : 18;
+      var rows = clamp(ji(c.rows, 3), 1, 5);
+      var compactGrid = rows >= 4;
+      var gridStep = rows >= 5 ? 11 : (rows === 4 ? 14 : 18);
       var gridCount = cols * rows;
       var gxRaw = c.gridX === undefined || c.gridX === '' ? 30 : Number(c.gridX);
       var gyRaw = c.gridY === undefined || c.gridY === '' ? 17 : Number(c.gridY);
@@ -3194,9 +3196,9 @@
         var scmenu = scpcl + 'CrafterMenu';
         var scscreen = scpcl + 'CrafterScreen';
         var cols = clamp(ji(c.cols, 3), 1, 6);
-        var rows = clamp(ji(c.rows, 3), 1, 4);
-        var compactScreen = rows === 4;
-        var compactSlotSize = compactScreen ? 14 : 18;
+        var rows = clamp(ji(c.rows, 3), 1, 5);
+        var compactScreen = rows >= 4;
+        var compactSlotSize = rows >= 5 ? 11 : (rows === 4 ? 14 : 18);
         var compactItemSize = compactSlotSize - 2;
         var compactScale = compactItemSize / 16;
         var crafterCustomGui = hasBytes(c.guiTexture) || !isDefaultCrafterLayout(c);
@@ -3284,7 +3286,7 @@
             '            }\n' +
             '            if (stack.getCount() != 1) {\n' +
             '                String count = String.valueOf(stack.getCount());\n' +
-            '                graphics.text(this.minecraft.font, count, ix + COMPACT_ITEM_SIZE - this.minecraft.font.width(count), iy + 5, -1, true);\n' +
+            '                graphics.text(this.minecraft.font, count, ix + COMPACT_ITEM_SIZE - this.minecraft.font.width(count), iy + COMPACT_ITEM_SIZE - 7, -1, true);\n' +
             '            }\n' +
             '        }\n\n' +
             '        private void drawCompactHighlight(GuiGraphicsExtractor graphics) {\n' +

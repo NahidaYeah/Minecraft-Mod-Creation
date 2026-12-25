@@ -1581,19 +1581,20 @@ body.view-export .topbar .export-btn { display: none !important; }
       var cols = strictInt(c.cols, 3);
       var rows = strictInt(c.rows, 3);
       if (!(cols >= 1 && cols <= 6)) errors.push(label + ' 网格列数需为 1-6 的整数');
-      if (!(rows >= 1 && rows <= 4)) errors.push(label + ' 网格行数需为 1-4 的整数');
+      if (!(rows >= 1 && rows <= 5)) errors.push(label + ' 网格行数需为 1-5 的整数');
       var gx = strictInt(c.gridX, 30);
       var gy = strictInt(c.gridY, 17);
       var rx = strictInt(c.resultX, 124);
       var ry = strictInt(c.resultY, 35);
       var coordsOk = [gx, gy, rx, ry].every(function (v) { return Number.isFinite(v) && v >= 8; });
       if (!coordsOk) errors.push(label + ' GUI 坐标无效（需为不小于 8 的整数）');
-      if (coordsOk && cols >= 1 && cols <= 6 && rows >= 1 && rows <= 4) {
-        var compactGrid = rows === 4;
-        var gridStep = compactGrid ? 14 : 18;
+      if (coordsOk && cols >= 1 && cols <= 6 && rows >= 1 && rows <= 5) {
+        var compactGrid = rows >= 4;
+        var gridStep = rows >= 5 ? 11 : (rows === 4 ? 14 : 18);
         if (gx + cols * gridStep > 168) errors.push(label + ' 网格超出 GUI 宽度（X + 列数×' + gridStep + ' 需 ≤ 168）');
         if (compactGrid) {
-          if (gy < 15 || gy > 17) errors.push(label + ' 4 行紧凑网格的 Y 需在 15-17 之间（避免遮挡标题与物品栏文字）');
+          var maxGridY = 73 - rows * gridStep;
+          if (gy < 15 || gy > maxGridY) errors.push(label + ' ' + rows + ' 行紧凑网格的 Y 需在 15-' + maxGridY + ' 之间（避免遮挡标题与物品栏文字）');
         } else if (gy + rows * 18 > 84) {
           errors.push(label + ' 网格超出 GUI 上半区（Y + 行数×18 需 ≤ 84，避免遮挡玩家背包）');
         }
@@ -1604,7 +1605,7 @@ body.view-export .topbar .export-btn { display: none !important; }
       var resistance = c.resistance === undefined || c.resistance === '' ? 2.5 : Number(c.resistance);
       if (!isFinite(hardness) || hardness < 0) errors.push(label + ' 硬度不能为负');
       if (!isFinite(resistance) || resistance < 0) errors.push(label + ' 抗爆性不能为负');
-      if (isId(c.id)) crafterMap[c.id] = { cols: clamp(intOr(c.cols, 3), 1, 6), rows: clamp(intOr(c.rows, 3), 1, 4) };
+      if (isId(c.id)) crafterMap[c.id] = { cols: clamp(intOr(c.cols, 3), 1, 6), rows: clamp(intOr(c.rows, 3), 1, 5) };
     });
 
     rituals.forEach(function (rt, i) {
@@ -1831,13 +1832,14 @@ body.view-export .topbar .export-btn { display: none !important; }
       var n = v === undefined || v === null || v === '' ? d : Number(v);
       return Math.max(8, Math.round(isFinite(n) ? n : d));
     }
-    var rows = clamp(ji(c && c.rows, 3), 1, 4);
+    var rows = clamp(ji(c && c.rows, 3), 1, 5);
     var compact = rows >= 4;
+    var step = !compact ? 18 : (rows >= 5 ? 11 : 14);
     return {
       cols: clamp(ji(c && c.cols, 3), 1, 6),
       rows: rows,
       compact: compact,
-      step: compact ? 14 : 18,
+      step: step,
       gridX: coord(c && c.gridX, 30),
       gridY: coord(c && c.gridY, 17),
       resultX: coord(c && c.resultX, 124),
@@ -1975,13 +1977,13 @@ body.view-export .topbar .export-btn { display: none !important; }
       rect(x + 16, y, 1, 17, 2);
       rect(x, y + 16, 17, 1, 2);
     }
-    function compactSlot(x, y) {
+    function compactSlot(x, y, size) {
       var fx = x - 1, fy = y - 1;
-      rect(fx, fy, 14, 14, 5);
-      rect(fx, fy, 13, 1, 6);
-      rect(fx, fy, 1, 13, 6);
-      rect(fx + 13, fy + 1, 1, 13, 2);
-      rect(fx + 1, fy + 13, 13, 1, 2);
+      rect(fx, fy, size, size, 5);
+      rect(fx, fy, size - 1, 1, 6);
+      rect(fx, fy, 1, size - 1, 6);
+      rect(fx + size - 1, fy + 1, 1, size - 1, 2);
+      rect(fx + 1, fy + size - 1, size - 1, 1, 2);
     }
     function bigSlot(x, y) {
       var fx = x - 5, fy = y - 5;
@@ -1999,10 +2001,10 @@ body.view-export .topbar .export-btn { display: none !important; }
     var l = crafterLayout({ cols: cols, rows: rows, gridX: gridX, gridY: gridY, resultX: resultX, resultY: resultY });
     var gx = l.gridX, gy = l.gridY, rx = l.resultX, ry = l.resultY;
     var step = l.step;
-    // crafting grid (4 rows use compact 14px cells so the grid fits between labels)
+    // crafting grid (4+ rows use compact cells: 14px for 4 rows, 11px for 5 rows, so the grid fits between labels)
     for (var gr = 0; gr < l.rows; gr++) {
       for (var gc = 0; gc < l.cols; gc++) {
-        if (l.compact) compactSlot(gx + gc * step, gy + gr * step);
+        if (l.compact) compactSlot(gx + gc * step, gy + gr * step, step);
         else slot(gx + gc * step, gy + gr * step);
       }
     }
@@ -3361,9 +3363,9 @@ body.view-export .topbar .export-btn { display: none !important; }
       var cbe = cpcl + 'CrafterBlockEntity';
       var cblock = cpcl + 'CrafterBlock';
       var cols = clamp(ji(c.cols, 3), 1, 6);
-      var rows = clamp(ji(c.rows, 3), 1, 4);
-      var compactGrid = rows === 4;
-      var gridStep = compactGrid ? 14 : 18;
+      var rows = clamp(ji(c.rows, 3), 1, 5);
+      var compactGrid = rows >= 4;
+      var gridStep = rows >= 5 ? 11 : (rows === 4 ? 14 : 18);
       var gridCount = cols * rows;
       var gxRaw = c.gridX === undefined || c.gridX === '' ? 30 : Number(c.gridX);
       var gyRaw = c.gridY === undefined || c.gridY === '' ? 17 : Number(c.gridY);
@@ -4614,9 +4616,9 @@ body.view-export .topbar .export-btn { display: none !important; }
         var scmenu = scpcl + 'CrafterMenu';
         var scscreen = scpcl + 'CrafterScreen';
         var cols = clamp(ji(c.cols, 3), 1, 6);
-        var rows = clamp(ji(c.rows, 3), 1, 4);
-        var compactScreen = rows === 4;
-        var compactSlotSize = compactScreen ? 14 : 18;
+        var rows = clamp(ji(c.rows, 3), 1, 5);
+        var compactScreen = rows >= 4;
+        var compactSlotSize = rows >= 5 ? 11 : (rows === 4 ? 14 : 18);
         var compactItemSize = compactSlotSize - 2;
         var compactScale = compactItemSize / 16;
         var crafterCustomGui = hasBytes(c.guiTexture) || !isDefaultCrafterLayout(c);
@@ -4704,7 +4706,7 @@ body.view-export .topbar .export-btn { display: none !important; }
             '            }\n' +
             '            if (stack.getCount() != 1) {\n' +
             '                String count = String.valueOf(stack.getCount());\n' +
-            '                graphics.text(this.minecraft.font, count, ix + COMPACT_ITEM_SIZE - this.minecraft.font.width(count), iy + 5, -1, true);\n' +
+            '                graphics.text(this.minecraft.font, count, ix + COMPACT_ITEM_SIZE - this.minecraft.font.width(count), iy + COMPACT_ITEM_SIZE - 7, -1, true);\n' +
             '            }\n' +
             '        }\n\n' +
             '        private void drawCompactHighlight(GuiGraphicsExtractor graphics) {\n' +
@@ -5837,7 +5839,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     return null;
   }
   function crafterDims(c) {
-    return { cols: Math.max(1, Math.min(6, Math.round(numOr(c && c.cols, 3)))), rows: Math.max(1, Math.min(4, Math.round(numOr(c && c.rows, 3)))) };
+    return { cols: Math.max(1, Math.min(6, Math.round(numOr(c && c.cols, 3)))), rows: Math.max(1, Math.min(5, Math.round(numOr(c && c.rows, 3)))) };
   }
   function resizeCells(r, newCols, newRows) {
     var oldCols = Math.max(1, Math.round(numOr(r._cols, 3)));
@@ -7123,7 +7125,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
 
     // crafters
     var cfBody = h('div');
-    cfBody.appendChild(h('div', { class: 'note', text: '自定义合成台：一种带独立 GUI 的功能方块，可为每个合成台设置配方网格大小（1~6 列 × 1~4 行）与界面槽位坐标。添加后会立即出现在方块 / 物品图标库和“配方”页的类型按钮中，并可像其他方块一样被配方引用为材料。' }));
+    cfBody.appendChild(h('div', { class: 'note', text: '自定义合成台：一种带独立 GUI 的功能方块，可为每个合成台设置配方网格大小（1~6 列 × 1~5 行）与界面槽位坐标。添加后会立即出现在方块 / 物品图标库和“配方”页的类型按钮中，并可像其他方块一样被配方引用为材料。' }));
     var cfList = h('div');
     cfBody.appendChild(cfList);
     function paintCrafters() {
@@ -7166,14 +7168,18 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
         var guiPreviewInfo = h('div', { class: 'hint' });
         var guiPreviewRow = h('div', { class: 'gui-preview-row' }, guiPreviewBox, guiPreviewInfo);
         var guiPreviewUrl = null;
+        function compactSlotText(lay) {
+          var item = lay.step - 2;
+          return '槽距 ' + lay.step + 'px、物品图标 ' + item + '×' + item + '、点击 / 悬停范围 ' + lay.step + '×' + lay.step;
+        }
         function refreshGuiPreview() {
           if (guiPreviewUrl) { URL.revokeObjectURL(guiPreviewUrl); guiPreviewUrl = null; }
           guiPreviewBox.replaceChildren();
           var lay = Gen.crafterLayout(c);
-          var compactTip = lay.compact ? '4 行使用紧凑槽位（槽距 14px、物品图标 12×12、点击 / 悬停范围 14×14）；' : '';
+          var compactTip = lay.compact ? lay.rows + ' 行使用紧凑槽位（' + compactSlotText(lay) + '）；' : '';
           if (c.guiTexture) {
             guiPreviewBox.appendChild(h('img', { src: c.guiTexture.url, alt: '自定义界面背景预览' }));
-            guiPreviewInfo.textContent = '当前使用上传的界面背景：整张图片会缩放铺满 176×166 界面。' + (lay.compact ? '4 行网格仍使用紧凑槽位（槽距 14px、物品图标 12×12、点击 / 悬停范围 14×14），上传背景需按该尺寸对齐。' : '');
+            guiPreviewInfo.textContent = '当前使用上传的界面背景：整张图片会缩放铺满 176×166 界面。' + (lay.compact ? lay.rows + ' 行网格仍使用紧凑槽位（' + compactSlotText(lay) + '），上传背景需按该尺寸对齐。' : '');
           } else if (!Gen.isDefaultCrafterLayout(c)) {
             var autoBytes = Gen.buildCrafterGuiPng(lay.cols, lay.rows, lay.gridX, lay.gridY, lay.resultX, lay.resultY);
             guiPreviewUrl = URL.createObjectURL(new Blob([autoBytes], { type: 'image/png' }));
@@ -7188,17 +7194,19 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           var lay = Gen.crafterLayout(c);
           var step = lay.step;
           var compact = lay.compact;
+          var compactRange = compact ? (73 - lay.rows * step) : 0;
+          var itemSize = step - 2;
           var bgNote = c.guiTexture
-            ? '当前使用上传的自定义背景（整图铺满 176×166' + (compact ? '；4 行仍使用紧凑槽位，上传背景需按 14px 槽距对齐' : '') + '）。'
-            : (Gen.isDefaultCrafterLayout(c) ? '当前使用原版工作台背景（与原版 3×3 布局完全对齐）。' : '当前将自动生成适配该网格/坐标的 176×166 背景' + (compact ? '（4 行紧凑槽位：每格 14px、物品图标 12×12、点击 / 悬停范围 14×14）' : '') + '。');
-          noteEl.textContent = 'ID：' + ns + ':' + c.id + '；网格 ' + dims.cols + '×' + dims.rows + '（' + (dims.cols * step) + '×' + (dims.rows * step) + ' 像素）位于 (' + lay.gridX + ',' + lay.gridY + ')' + (compact ? '，4 行紧凑槽位每格 14px、Y 需为 15-17' : '') + '，产物槽位于 (' + lay.resultX + ',' + lay.resultY + ')。GUI 尺寸固定 176×166，玩家背包固定在 y=84 以下；' + bgNote;
+            ? '当前使用上传的自定义背景（整图铺满 176×166' + (compact ? '；' + lay.rows + ' 行仍使用紧凑槽位，上传背景需按 ' + step + 'px 槽距对齐' : '') + '）。'
+            : (Gen.isDefaultCrafterLayout(c) ? '当前使用原版工作台背景（与原版 3×3 布局完全对齐）。' : '当前将自动生成适配该网格/坐标的 176×166 背景' + (compact ? '（' + lay.rows + ' 行紧凑槽位：每格 ' + step + 'px、物品图标 ' + itemSize + '×' + itemSize + '、点击 / 悬停范围 ' + step + '×' + step + '）' : '') + '。');
+          noteEl.textContent = 'ID：' + ns + ':' + c.id + '；网格 ' + dims.cols + '×' + dims.rows + '（' + (dims.cols * step) + '×' + (dims.rows * step) + ' 像素）位于 (' + lay.gridX + ',' + lay.gridY + ')' + (compact ? '，' + lay.rows + ' 行紧凑槽位每格 ' + step + 'px、Y 需为 15-' + compactRange : '') + '，产物槽位于 (' + lay.resultX + ',' + lay.resultY + ')。GUI 尺寸固定 176×166，玩家背包固定在 y=84 以下；' + bgNote;
           refreshGuiPreview();
         }
         box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
-          numField('网格列数（1-6）', c, 'cols', { min: 1, max: 6, step: 1, hint: '配方网格宽度（常规每格 18px；4 行紧凑为 14px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
-          numField('网格行数（1-4）', c, 'rows', { min: 1, max: 4, step: 1, hint: '配方网格高度（1-4 行；4 行自动使用紧凑槽位 14px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
-          numField('网格起点 X', c, 'gridX', { min: 8, max: 150, step: 1, hint: 'GUI 内左上角 X；4 行时 X + 列数×14 ≤ 168', onInput: refreshNote }),
-          numField('网格起点 Y', c, 'gridY', { min: 8, max: 60, step: 1, hint: 'GUI 内左上角 Y；4 行紧凑时需为 15-17', onInput: refreshNote })));
+          numField('网格列数（1-6）', c, 'cols', { min: 1, max: 6, step: 1, hint: '配方网格宽度（常规每格 18px；4 行紧凑 14px；5 行 11px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
+          numField('网格行数（1-5）', c, 'rows', { min: 1, max: 5, step: 1, hint: '配方网格高度（1-5 行；4 行起自动使用紧凑槽位，5 行为 11px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
+          numField('网格起点 X', c, 'gridX', { min: 8, max: 150, step: 1, hint: 'GUI 内左上角 X；4 行按每格 14px、5 行按每格 11px 计算宽度 ≤ 168', onInput: refreshNote }),
+          numField('网格起点 Y', c, 'gridY', { min: 8, max: 60, step: 1, hint: 'GUI 内左上角 Y；4 行需为 15-17，5 行需为 15-18', onInput: refreshNote })));
         box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
           numField('产物槽 X', c, 'resultX', { min: 8, max: 150, step: 1, hint: '产物槽左上角 X', onInput: refreshNote }),
           numField('产物槽 Y', c, 'resultY', { min: 8, max: 60, step: 1, hint: '产物槽左上角 Y', onInput: refreshNote }),
@@ -7206,7 +7214,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })));
         box.appendChild(h('div', { class: 'grid2', style: 'margin-top:12px' },
           texturePicker({ label: '方块材质', upload: c.texture, required: true, onChange: function (u) { c.texture = u; renderSpecial(); refreshStructure(); } }),
-          texturePicker({ label: '界面背景（可选）', upload: c.guiTexture, optional: true, guiMode: true, hint: '可选 176×166 PNG（其他比例会拉伸铺满界面）；留空时自动适配：默认 3×3 使用原版背景，自定义网格/坐标自动生成匹配背景；4 行自动使用 14px 紧凑槽位', onChange: function (u) { c.guiTexture = u; refreshNote(); schedulePreview(); } })));
+          texturePicker({ label: '界面背景（可选）', upload: c.guiTexture, optional: true, guiMode: true, hint: '可选 176×166 PNG（其他比例会拉伸铺满界面）；留空时自动适配：默认 3×3 使用原版背景，自定义网格/坐标自动生成匹配背景；4 行自动使用 14px、5 行使用 11px 紧凑槽位', onChange: function (u) { c.guiTexture = u; refreshNote(); schedulePreview(); } })));
         refreshNote();
         box.appendChild(noteEl);
         box.appendChild(guiPreviewRow);
