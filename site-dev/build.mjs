@@ -36,7 +36,7 @@ const html = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minecraft Mod Creator · Fabric 26.4 模组工程生成器</title>
-<meta name="description" content="纯前端 Minecraft Java 26.4 + Fabric 模组工程生成器：可视化配置物品、方块、配方、生物、容器、红石、作物、多方块祭坛、Mixin 与模型，一键导出含 Gradle Wrapper 的完整模组工程 ZIP。">
+<meta name="description" content="纯前端 Minecraft Java 26.4 + Fabric 模组工程生成器：可视化配置物品、方块、配方、自定义合成台、中立生物、生物召唤仪式、容器、红石、作物、多方块祭坛、Mixin 与模型，一键导出含 Gradle Wrapper 的完整模组工程 ZIP。">
 <meta name="theme-color" content="#1a1d22">
 <link rel="icon" href="${FAVICON}">
 <style>
