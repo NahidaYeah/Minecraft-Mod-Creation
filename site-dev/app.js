@@ -3765,8 +3765,9 @@
     updateCounts();
   }
 
-  function openProject(uid) {
+  function openProject(uid, opts) {
     if (!uid) return;
+    opts = opts || {};
     if (editorStarted && currentUid && currentUid !== uid) {
       flushStateToPending();
       saveCurrentProject({ silent: true });
@@ -3776,7 +3777,8 @@
       if (!rec || !rec.data) {
         loadingProject = false;
         toast('未找到该模组的本地保存记录，可能已被清除', 'error');
-        loadProjectSummaries();
+        if (currentView === 'boot') showView('hub');
+        else loadProjectSummaries();
         return;
       }
       try {
@@ -3793,17 +3795,19 @@
         updateSidebarProject();
         loadingProject = false;
         runPreview();
-        var lastView = rec.lastView || 'items';
+        var lastView = (opts.initialView && sectionEls[opts.initialView]) ? opts.initialView : (rec.lastView || 'items');
         showView(sectionEls[lastView] ? lastView : 'items');
         projectSummaries.forEach(function (s) { s._last = (s.uid === uid); });
-        toast('已打开模组「' + (S.mod.name || S.mod.id || '未命名') + '」', 'gold');
+        if (opts.toast !== false) toast('已打开模组「' + (S.mod.name || S.mod.id || '未命名') + '」', 'gold');
       } catch (e) {
         loadingProject = false;
         toast('打开模组失败：' + (e && e.message ? e.message : e), 'error');
+        if (currentView === 'boot') showView('hub');
       }
     }, function (err) {
       loadingProject = false;
       toast('打开模组失败：' + (err && err.message ? err.message : err), 'error');
+      if (currentView === 'boot') showView('hub');
     });
   }
 
@@ -3952,16 +3956,50 @@
   function updateChrome() {
     var onHub = currentView === 'hub';
     var onNew = currentView === 'new';
+    var inEditor = !onHub && !onNew && currentView !== 'boot';
     if (hubScreenEl) hubScreenEl.hidden = !onHub;
     if (homeScreenEl) homeScreenEl.hidden = !onNew;
-    if (shellEl) shellEl.hidden = onHub || onNew;
-    if (topActionsEl) topActionsEl.hidden = onHub || onNew;
+    if (shellEl) shellEl.hidden = !inEditor;
+    if (topActionsEl) topActionsEl.hidden = !inEditor;
     document.body.classList.toggle('view-export', currentView === 'export');
+  }
+
+  function readStoredView() {
+    try {
+      var v = localStorage.getItem('mcr:last-view');
+      if (v === 'hub' || v === 'new') return v;
+      if (v && sectionEls[v]) return v;
+    } catch (e) {}
+    return '';
+  }
+  function writeStoredView(id) {
+    try { localStorage.setItem('mcr:last-view', id); } catch (e) {}
+  }
+  function showBootScreen() {
+    currentView = 'boot';
+    Object.keys(sectionEls).forEach(function (k) { sectionEls[k].hidden = true; });
+    updateChrome();
+    updateNavActive(null);
+    window.scrollTo(0, 0);
+  }
+  function restoreLastView() {
+    var stored = readStoredView();
+    if (stored === 'new') { showView('new'); return; }
+    if (stored && stored !== 'hub') {
+      var uid = getLastUid();
+      if (uid) {
+        showBootScreen();
+        openProject(uid, { initialView: stored, toast: false });
+        return;
+      }
+    }
+    showView('hub');
   }
 
   function showView(id) {
     if (id === 'hub') {
       currentView = 'hub';
+      writeStoredView('hub');
       Object.keys(sectionEls).forEach(function (k) { sectionEls[k].hidden = true; });
       renderHubProjects(true);
       updateChrome();
@@ -3973,6 +4011,7 @@
     }
     if (id === 'new') {
       currentView = 'new';
+      writeStoredView('new');
       Object.keys(sectionEls).forEach(function (k) { sectionEls[k].hidden = true; });
       renderHomeForm();
       updateChrome();
@@ -3985,6 +4024,7 @@
     var prev = currentView;
     lastSectionView = id;
     currentView = id;
+    writeStoredView(id);
     Object.keys(sectionEls).forEach(function (k) { sectionEls[k].hidden = k !== id; });
     if (id === 'info' && prev !== 'info') renderInfo();
     updateChrome();
@@ -4555,8 +4595,7 @@
     updateCounts();
     renderHomeForm();
     updateSidebarProject();
-    showView('hub');
-    loadProjectSummaries();
+    restoreLastView();
 
     // initial preview (minimal valid project)
     updateDatalists();
