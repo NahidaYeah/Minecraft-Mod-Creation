@@ -2283,30 +2283,36 @@
         function refreshGuiPreview() {
           if (guiPreviewUrl) { URL.revokeObjectURL(guiPreviewUrl); guiPreviewUrl = null; }
           guiPreviewBox.replaceChildren();
+          var lay = Gen.crafterLayout(c);
+          var compactTip = lay.compact ? '4 行使用紧凑槽位（槽距 14px、物品图标 12×12、点击 / 悬停范围 14×14）；' : '';
           if (c.guiTexture) {
             guiPreviewBox.appendChild(h('img', { src: c.guiTexture.url, alt: '自定义界面背景预览' }));
-            guiPreviewInfo.textContent = '当前使用上传的界面背景：整张图片会缩放铺满 176×166 界面。';
+            guiPreviewInfo.textContent = '当前使用上传的界面背景：整张图片会缩放铺满 176×166 界面。' + (lay.compact ? '4 行网格仍使用紧凑槽位（槽距 14px、物品图标 12×12、点击 / 悬停范围 14×14），上传背景需按该尺寸对齐。' : '');
           } else if (!Gen.isDefaultCrafterLayout(c)) {
-            var lay = Gen.crafterLayout(c);
             var autoBytes = Gen.buildCrafterGuiPng(lay.cols, lay.rows, lay.gridX, lay.gridY, lay.resultX, lay.resultY);
             guiPreviewUrl = URL.createObjectURL(new Blob([autoBytes], { type: 'image/png' }));
             guiPreviewBox.appendChild(h('img', { src: guiPreviewUrl, alt: '自动生成的界面背景预览' }));
-            guiPreviewInfo.textContent = '自动适配：按当前网格 / 产物槽 / 玩家背包生成 176×166 背景；修改网格大小或坐标会实时更新。';
+            guiPreviewInfo.textContent = '自动适配：按当前网格 / 产物槽 / 玩家背包生成 176×166 背景；' + compactTip + '修改网格大小或坐标会实时更新。';
           } else {
             guiPreviewInfo.textContent = '默认 3×3 原版布局：留空使用原版工作台背景；调整网格大小或坐标后将自动生成匹配的 176×166 背景。';
           }
         }
         function refreshNote() {
           var dims = crafterDims(c);
-          var bgNote = c.guiTexture ? '当前使用上传的自定义背景（整图铺满 176×166）。' : (Gen.isDefaultCrafterLayout(c) ? '当前使用原版工作台背景（与原版 3×3 布局完全对齐）。' : '当前将自动生成适配该网格/坐标的 176×166 背景。');
-          noteEl.textContent = 'ID：' + ns + ':' + c.id + '；网格 ' + dims.cols + '×' + dims.rows + '（' + (dims.cols * 18) + '×' + (dims.rows * 18) + ' 像素）位于 (' + numOr(c.gridX, 30) + ',' + numOr(c.gridY, 17) + ')，产物槽位于 (' + numOr(c.resultX, 124) + ',' + numOr(c.resultY, 35) + ')。GUI 尺寸固定 176×166，玩家背包固定在 y=84 以下；' + bgNote;
+          var lay = Gen.crafterLayout(c);
+          var step = lay.step;
+          var compact = lay.compact;
+          var bgNote = c.guiTexture
+            ? '当前使用上传的自定义背景（整图铺满 176×166' + (compact ? '；4 行仍使用紧凑槽位，上传背景需按 14px 槽距对齐' : '') + '）。'
+            : (Gen.isDefaultCrafterLayout(c) ? '当前使用原版工作台背景（与原版 3×3 布局完全对齐）。' : '当前将自动生成适配该网格/坐标的 176×166 背景' + (compact ? '（4 行紧凑槽位：每格 14px、物品图标 12×12、点击 / 悬停范围 14×14）' : '') + '。');
+          noteEl.textContent = 'ID：' + ns + ':' + c.id + '；网格 ' + dims.cols + '×' + dims.rows + '（' + (dims.cols * step) + '×' + (dims.rows * step) + ' 像素）位于 (' + lay.gridX + ',' + lay.gridY + ')' + (compact ? '，4 行紧凑槽位每格 14px、Y 需为 15-17' : '') + '，产物槽位于 (' + lay.resultX + ',' + lay.resultY + ')。GUI 尺寸固定 176×166，玩家背包固定在 y=84 以下；' + bgNote;
           refreshGuiPreview();
         }
         box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
-          numField('网格列数（1-6）', c, 'cols', { min: 1, max: 6, step: 1, hint: '配方网格宽度（每格 18 像素）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
-          numField('网格行数（1-4）', c, 'rows', { min: 1, max: 4, step: 1, hint: '配方网格高度（每格 18 像素）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
-          numField('网格起点 X', c, 'gridX', { min: 8, max: 150, step: 1, hint: 'GUI 内左上角 X（像素）', onInput: refreshNote }),
-          numField('网格起点 Y', c, 'gridY', { min: 8, max: 60, step: 1, hint: 'GUI 内左上角 Y，需留在上半区', onInput: refreshNote })));
+          numField('网格列数（1-6）', c, 'cols', { min: 1, max: 6, step: 1, hint: '配方网格宽度（常规每格 18px；4 行紧凑为 14px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
+          numField('网格行数（1-4）', c, 'rows', { min: 1, max: 4, step: 1, hint: '配方网格高度（1-4 行；4 行自动使用紧凑槽位 14px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
+          numField('网格起点 X', c, 'gridX', { min: 8, max: 150, step: 1, hint: 'GUI 内左上角 X；4 行时 X + 列数×14 ≤ 168', onInput: refreshNote }),
+          numField('网格起点 Y', c, 'gridY', { min: 8, max: 60, step: 1, hint: 'GUI 内左上角 Y；4 行紧凑时需为 15-17', onInput: refreshNote })));
         box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
           numField('产物槽 X', c, 'resultX', { min: 8, max: 150, step: 1, hint: '产物槽左上角 X', onInput: refreshNote }),
           numField('产物槽 Y', c, 'resultY', { min: 8, max: 60, step: 1, hint: '产物槽左上角 Y', onInput: refreshNote }),
@@ -2314,7 +2320,7 @@
           numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })));
         box.appendChild(h('div', { class: 'grid2', style: 'margin-top:12px' },
           texturePicker({ label: '方块材质', upload: c.texture, required: true, onChange: function (u) { c.texture = u; renderSpecial(); refreshStructure(); } }),
-          texturePicker({ label: '界面背景（可选）', upload: c.guiTexture, optional: true, guiMode: true, hint: '可选 176×166 PNG（其他比例会拉伸铺满界面）；留空时自动适配：默认 3×3 使用原版背景，自定义网格/坐标自动生成匹配背景', onChange: function (u) { c.guiTexture = u; refreshNote(); schedulePreview(); } })));
+          texturePicker({ label: '界面背景（可选）', upload: c.guiTexture, optional: true, guiMode: true, hint: '可选 176×166 PNG（其他比例会拉伸铺满界面）；留空时自动适配：默认 3×3 使用原版背景，自定义网格/坐标自动生成匹配背景；4 行自动使用 14px 紧凑槽位', onChange: function (u) { c.guiTexture = u; refreshNote(); schedulePreview(); } })));
         refreshNote();
         box.appendChild(noteEl);
         box.appendChild(guiPreviewRow);

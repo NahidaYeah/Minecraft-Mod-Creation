@@ -169,10 +169,16 @@
       var coordsOk = [gx, gy, rx, ry].every(function (v) { return Number.isFinite(v) && v >= 8; });
       if (!coordsOk) errors.push(label + ' GUI 坐标无效（需为不小于 8 的整数）');
       if (coordsOk && cols >= 1 && cols <= 6 && rows >= 1 && rows <= 4) {
-        if (gx + cols * 18 > 168) errors.push(label + ' 网格超出 GUI 宽度（X + 列数×18 需 ≤ 168）');
-        if (gy + rows * 18 > 84) errors.push(label + ' 网格超出 GUI 上半区（Y + 行数×18 需 ≤ 84，避免遮挡玩家背包）');
+        var compactGrid = rows === 4;
+        var gridStep = compactGrid ? 14 : 18;
+        if (gx + cols * gridStep > 168) errors.push(label + ' 网格超出 GUI 宽度（X + 列数×' + gridStep + ' 需 ≤ 168）');
+        if (compactGrid) {
+          if (gy < 15 || gy > 17) errors.push(label + ' 4 行紧凑网格的 Y 需在 15-17 之间（避免遮挡标题与物品栏文字）');
+        } else if (gy + rows * 18 > 84) {
+          errors.push(label + ' 网格超出 GUI 上半区（Y + 行数×18 需 ≤ 84，避免遮挡玩家背包）');
+        }
         if (rx + 18 > 168 || ry + 18 > 84) errors.push(label + ' 产物槽超出 GUI 上半区（X+18 ≤ 168，Y+18 ≤ 84）');
-        if (gx < rx + 18 && rx < gx + cols * 18 && gy < ry + 18 && ry < gy + rows * 18) errors.push(label + ' 产物槽与合成网格重叠，请调整坐标');
+        if (gx < rx + 18 && rx < gx + cols * gridStep && gy < ry + 18 && ry < gy + rows * gridStep) errors.push(label + ' 产物槽与合成网格重叠，请调整坐标');
       }
       var hardness = c.hardness === undefined || c.hardness === '' ? 2.5 : Number(c.hardness);
       var resistance = c.resistance === undefined || c.resistance === '' ? 2.5 : Number(c.resistance);
@@ -405,9 +411,13 @@
       var n = v === undefined || v === null || v === '' ? d : Number(v);
       return Math.max(8, Math.round(isFinite(n) ? n : d));
     }
+    var rows = clamp(ji(c && c.rows, 3), 1, 4);
+    var compact = rows >= 4;
     return {
       cols: clamp(ji(c && c.cols, 3), 1, 6),
-      rows: clamp(ji(c && c.rows, 3), 1, 4),
+      rows: rows,
+      compact: compact,
+      step: compact ? 14 : 18,
       gridX: coord(c && c.gridX, 30),
       gridY: coord(c && c.gridY, 17),
       resultX: coord(c && c.resultX, 124),
@@ -545,6 +555,14 @@
       rect(x + 16, y, 1, 17, 2);
       rect(x, y + 16, 17, 1, 2);
     }
+    function compactSlot(x, y) {
+      var fx = x - 1, fy = y - 1;
+      rect(fx, fy, 14, 14, 5);
+      rect(fx, fy, 13, 1, 6);
+      rect(fx, fy, 1, 13, 6);
+      rect(fx + 13, fy + 1, 1, 13, 2);
+      rect(fx + 1, fy + 13, 13, 1, 2);
+    }
     function bigSlot(x, y) {
       var fx = x - 5, fy = y - 5;
       rect(fx, fy, 26, 26, 5);
@@ -560,11 +578,15 @@
     for (var hc = 0; hc < 9; hc++) slot(8 + hc * 18, 142);
     var l = crafterLayout({ cols: cols, rows: rows, gridX: gridX, gridY: gridY, resultX: resultX, resultY: resultY });
     var gx = l.gridX, gy = l.gridY, rx = l.resultX, ry = l.resultY;
-    // crafting grid
+    var step = l.step;
+    // crafting grid (4 rows use compact 14px cells so the grid fits between labels)
     for (var gr = 0; gr < l.rows; gr++) {
-      for (var gc = 0; gc < l.cols; gc++) slot(gx + gc * 18, gy + gr * 18);
+      for (var gc = 0; gc < l.cols; gc++) {
+        if (l.compact) compactSlot(gx + gc * step, gy + gr * step);
+        else slot(gx + gc * step, gy + gr * step);
+      }
     }
-    var gridL = gx - 1, gridR = gx + l.cols * 18 - 2, gridT = gy - 1, gridB = gy + l.rows * 18 - 2;
+    var gridL = gx - 1, gridR = gx + l.cols * step - 2, gridT = gy - 1, gridB = gy + l.rows * step - 2;
     // result slot: use vanilla 26x26 frame when it fits and does not overlap grid/inventory
     var bigOk = rx - 5 >= 3 && rx + 20 <= 172 && ry - 5 >= 3 && ry + 20 <= 82 &&
       !(rx - 5 <= gridR && rx + 20 >= gridL && ry - 5 <= gridB && ry + 20 >= gridT);
@@ -1920,6 +1942,8 @@
       var cblock = cpcl + 'CrafterBlock';
       var cols = clamp(ji(c.cols, 3), 1, 6);
       var rows = clamp(ji(c.rows, 3), 1, 4);
+      var compactGrid = rows === 4;
+      var gridStep = compactGrid ? 14 : 18;
       var gridCount = cols * rows;
       var gxRaw = c.gridX === undefined || c.gridX === '' ? 30 : Number(c.gridX);
       var gyRaw = c.gridY === undefined || c.gridY === '' ? 17 : Number(c.gridY);
@@ -2077,6 +2101,7 @@
         '    public static final int RESULT_INDEX = GRID_COUNT;\n' +
         '    private static final int GRID_X = ' + gx + ';\n' +
         '    private static final int GRID_Y = ' + gy + ';\n' +
+        '    private static final int GRID_STEP = ' + gridStep + ';\n' +
         '    private static final int RESULT_X = ' + rx + ';\n' +
         '    private static final int RESULT_Y = ' + ry + ';\n' +
         '    private static final String[] CRAFT_RESULTS = new String[] { ' + resArr + ' };\n' +
@@ -2098,7 +2123,7 @@
         '        checkContainerSize(container, GRID_COUNT);\n' +
         '        for (int row = 0; row < ROWS; row++) {\n' +
         '            for (int col = 0; col < COLS; col++) {\n' +
-        '                this.addSlot(new GridSlot(container, col + row * COLS, GRID_X + col * 18, GRID_Y + row * 18));\n' +
+        '                this.addSlot(new GridSlot(container, col + row * COLS, GRID_X + col * GRID_STEP, GRID_Y + row * GRID_STEP));\n' +
         '            }\n' +
         '        }\n' +
         '        this.addSlot(new ResultSlot(this.resultContainer, 0, RESULT_X, RESULT_Y));\n' +
@@ -3168,6 +3193,12 @@
         var scpcl = pascal(c.id);
         var scmenu = scpcl + 'CrafterMenu';
         var scscreen = scpcl + 'CrafterScreen';
+        var cols = clamp(ji(c.cols, 3), 1, 6);
+        var rows = clamp(ji(c.rows, 3), 1, 4);
+        var compactScreen = rows === 4;
+        var compactSlotSize = compactScreen ? 14 : 18;
+        var compactItemSize = compactSlotSize - 2;
+        var compactScale = compactItemSize / 16;
         var crafterCustomGui = hasBytes(c.guiTexture) || !isDefaultCrafterLayout(c);
         var guiExpr = crafterCustomGui
           ? 'Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "textures/gui/container/' + c.id + '.png")'
@@ -3175,18 +3206,101 @@
         var crafterBlit = crafterCustomGui
           ? '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight);\n'
           : '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);\n';
+        var screenImports = compactScreen
+          ? 'import java.util.ArrayList;\n' +
+            'import java.util.List;\n' +
+            'import net.minecraft.client.Minecraft;\n' +
+            'import net.minecraft.client.gui.GuiGraphicsExtractor;\n' +
+            'import net.minecraft.client.gui.GuiPipeline;\n' +
+            'import net.minecraft.client.gui.components.inventory.SlotWidget;\n' +
+            'import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;\n' +
+            'import net.minecraft.network.chat.Component;\n' +
+            'import net.minecraft.resources.Identifier;\n' +
+            'import net.minecraft.util.ARGB;\n' +
+            'import net.minecraft.world.entity.player.Inventory;\n' +
+            'import net.minecraft.world.inventory.Slot;\n' +
+            'import net.minecraft.world.item.ItemStack;\n' +
+            'import ' + pkg + '.' + className + ';\n' +
+            'import ' + pkg + '.' + scmenu + ';\n\n'
+          : 'import net.minecraft.client.gui.GuiGraphicsExtractor;\n' +
+            'import net.minecraft.client.gui.GuiPipeline;\n' +
+            'import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;\n' +
+            'import net.minecraft.network.chat.Component;\n' +
+            'import net.minecraft.resources.Identifier;\n' +
+            'import net.minecraft.world.entity.player.Inventory;\n' +
+            'import ' + pkg + '.' + className + ';\n' +
+            'import ' + pkg + '.' + scmenu + ';\n\n';
+        var compactFields = compactScreen
+          ? '    private static final int COMPACT_SLOTS = ' + scmenu + '.GRID_COUNT;\n' +
+            '    private static final int COMPACT_SLOT_SIZE = ' + compactSlotSize + ';\n' +
+            '    private static final int COMPACT_ITEM_SIZE = ' + compactItemSize + ';\n' +
+            '    private static final float COMPACT_ITEM_SCALE = ' + compactScale + 'F;\n'
+          : '';
+        var compactMethods = compactScreen
+          ? '\n' +
+            '    @Override\n' +
+            '    protected void updateSlotWidgets() {\n' +
+            '        List<SlotWidget> widgets = new ArrayList<>();\n' +
+            '        for (int i = 0; i < this.menu.slots.size(); i++) {\n' +
+            '            Slot slot = this.menu.slots.get(i);\n' +
+            '            if (i < COMPACT_SLOTS) {\n' +
+            '                widgets.add(new CompactSlotWidget(slot, this.minecraft, this.imageWidth, this.leftPos, this.topPos, SlotWidget.defaultTooltip(this.minecraft)));\n' +
+            '            } else {\n' +
+            '                widgets.add(new SlotWidget(slot, this.minecraft, this.imageWidth, this.leftPos, this.topPos, SlotWidget.defaultTooltip(this.minecraft)));\n' +
+            '            }\n' +
+            '        }\n' +
+            '        this.setSlotWidgets(widgets);\n' +
+            '    }\n\n' +
+            '    private static class CompactSlotWidget extends SlotWidget {\n' +
+            '        CompactSlotWidget(Slot slot, Minecraft minecraft, int containerWidth, int leftPos, int topPos, SlotWidget.TooltipProvider tooltipProvider) {\n' +
+            '            super(slot, minecraft, containerWidth, leftPos, topPos, tooltipProvider);\n' +
+            '            this.setSize(COMPACT_SLOT_SIZE, COMPACT_SLOT_SIZE);\n' +
+            '        }\n\n' +
+            '        @Override\n' +
+            '        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {\n' +
+            '            if (!this.slot().isActive()) {\n' +
+            '                return;\n' +
+            '            }\n' +
+            '            int ix = this.getX() + 1;\n' +
+            '            int iy = this.getY() + 1;\n' +
+            '            this.drawCompactHighlight(graphics);\n' +
+            '            ItemStack stack = this.slot().getItem();\n' +
+            '            if (stack.isEmpty()) {\n' +
+            '                Identifier icon = this.slot().getNoItemIcon();\n' +
+            '                if (icon != null) {\n' +
+            '                    graphics.blitSprite(GuiPipeline.TEXTURED, icon, ix, iy, COMPACT_ITEM_SIZE, COMPACT_ITEM_SIZE);\n' +
+            '                }\n' +
+            '                return;\n' +
+            '            }\n' +
+            '            graphics.pose().pushMatrix();\n' +
+            '            graphics.pose().translate((float) ix, (float) iy);\n' +
+            '            graphics.pose().scale(COMPACT_ITEM_SCALE, COMPACT_ITEM_SCALE);\n' +
+            '            graphics.item(stack, 0, 0);\n' +
+            '            graphics.pose().popMatrix();\n' +
+            '            if (stack.isBarVisible()) {\n' +
+            '                int barWidth = Math.round((COMPACT_ITEM_SIZE - 2) * stack.getBarWidth() / 13.0F);\n' +
+            '                graphics.fill(ix + 1, iy + COMPACT_ITEM_SIZE - 3, ix + COMPACT_ITEM_SIZE - 1, iy + COMPACT_ITEM_SIZE - 1, 0xFF000000);\n' +
+            '                graphics.fill(ix + 1, iy + COMPACT_ITEM_SIZE - 3, ix + 1 + barWidth, iy + COMPACT_ITEM_SIZE - 2, ARGB.opaque(stack.getBarColor()));\n' +
+            '            }\n' +
+            '            if (stack.getCount() != 1) {\n' +
+            '                String count = String.valueOf(stack.getCount());\n' +
+            '                graphics.text(this.minecraft.font, count, ix + COMPACT_ITEM_SIZE - this.minecraft.font.width(count), iy + 5, -1, true);\n' +
+            '            }\n' +
+            '        }\n\n' +
+            '        private void drawCompactHighlight(GuiGraphicsExtractor graphics) {\n' +
+            '            boolean keyboard = this.isFocused() && this.minecraft.getLastInputType().isKeyboard();\n' +
+            '            if (keyboard || (this.isHovered() && this.slot().isHighlightable())) {\n' +
+            '                graphics.fill(this.getX(), this.getY(), this.getX() + COMPACT_SLOT_SIZE, this.getY() + COMPACT_SLOT_SIZE, 0x80FFFFFF);\n' +
+            '            }\n' +
+            '        }\n' +
+            '    }\n'
+          : '';
         add(cp + scscreen + '.java',
           'package ' + pkg + '.client;\n\n' +
-          'import net.minecraft.client.gui.GuiGraphicsExtractor;\n' +
-          'import net.minecraft.client.gui.GuiPipeline;\n' +
-          'import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;\n' +
-          'import net.minecraft.network.chat.Component;\n' +
-          'import net.minecraft.resources.Identifier;\n' +
-          'import net.minecraft.world.entity.player.Inventory;\n' +
-          'import ' + pkg + '.' + className + ';\n' +
-          'import ' + pkg + '.' + scmenu + ';\n\n' +
+          screenImports +
           'public class ' + scscreen + ' extends AbstractContainerScreen<' + scmenu + '> {\n' +
-          '    private static final Identifier TEXTURE = ' + guiExpr + ';\n\n' +
+          '    private static final Identifier TEXTURE = ' + guiExpr + ';\n' +
+          compactFields + '\n' +
           '    public ' + scscreen + '(' + scmenu + ' menu, Inventory inventory, Component title) {\n' +
           '        super(menu, inventory, title, 176, 166);\n' +
           '    }\n\n' +
@@ -3194,7 +3308,8 @@
           '    protected void init() {\n' +
           '        super.init();\n' +
           '        this.titleLabelX = (this.imageWidth - this.font.width(this.title)) / 2;\n' +
-          '    }\n\n' +
+          '    }\n' +
+          compactMethods + '\n' +
           '    @Override\n' +
           '    public void extractBackground(GuiGraphicsExtractor graphics) {\n' +
           '        super.extractBackground(graphics);\n' +

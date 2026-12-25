@@ -171,6 +171,13 @@ function subsetConfig(kind) {
     base.container = { id: 'test_box', name: 'Test Box', texture: png() };
     base.crafters = [{ id: 'test_table', name: 'Test Table', texture: png(), cols: 2, rows: 2 }];
     base.recipes = [{ id: 'test_station_stack', type: 'station', station: 'test_table', pattern: ['A'], key: { A: 'minecraft:stone' }, result: { id: 'minecraft:stone', count: 1 } }];
+  } else if (kind === 'compact') {
+    base.crafters = [
+      { id: 'test_grid', name: 'Test Grid', texture: png(), cols: 4, rows: 4, gridX: 30, gridY: 17, resultX: 124, resultY: 35 },
+    ];
+    base.recipes = [
+      { id: 'test_station_compact', type: 'station', station: 'test_grid', pattern: ['AA', 'BB'], key: { A: 'minecraft:oak_planks', B: 'minecraft:stick' }, result: { id: 'minecraft:wooden_sword', count: 1 } },
+    ];
   } else if (kind === 'mixin') {
     base.mixins = {
       blockBreakSpeed: { enabled: true, multiplier: 3, blocks: ['minecraft:stone'] },
