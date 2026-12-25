@@ -235,6 +235,12 @@ body {
   border: 2px solid var(--line);
   box-shadow: inset 0 0 0 2px var(--line-light), inset 0 0 0 4px #22262c, 0 4px 0 #0b0c0e;
   padding: 10px;
+  max-height: calc(100vh - 98px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .side-panel { scrollbar-width: thin; scrollbar-color: #4a505a #15171b; }
 }
 
 .side-title {
@@ -671,7 +677,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
 .gui-preview-row .hint { flex: 1 1 220px; min-width: 0; }
 
 /* ---------------------------------------------------------------- recipe editor */
-.recipe-type-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.recipe-type-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+.recipe-type-field { flex: 0 1 320px; width: 320px; max-width: 100%; }
 .type-btn {
   font-family: var(--font-body);
   font-size: 12px;
@@ -756,6 +763,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
   border: 2px solid #0c0e11;
   box-shadow: inset 0 0 0 1px #343a43;
 }
+.ing-active-bar.is-result { border-color: var(--gold); }
 .ing-active-bar .lbl { margin: 0; flex: 0 0 auto; }
 .ing-active-bar input[type="text"] { flex: 1; min-width: 150px; max-width: 280px; }
 .ing-active-bar .ing-current { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-pixel); font-size: 11px; color: #c9d2de; }
@@ -1048,7 +1056,7 @@ body.view-export .topbar .export-btn { display: none !important; }
   .home-actions .btn.big { width: 100%; flex: 1 1 auto; }
   .nav-sep { display: none; }
   .sidebar { position: static; }
-  .side-panel { padding: 8px; }
+  .side-panel { padding: 8px; max-height: none; overflow-y: visible; }
   .side-title, .side-tip { display: none; }
   .nav { flex-direction: row; overflow-x: auto; gap: 5px; padding-bottom: 2px; }
   .nav-item { width: auto; flex: 0 0 auto; padding: 5px 7px; font-size: 12px; }

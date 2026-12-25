@@ -1,4 +1,4 @@
-// Builds the static site: index.html (inlines CSS, generator, vanilla metadata, recipe data, app)
+// Builds the static site: index.html (inlines base CSS + pixel theme, generator, vanilla metadata, recipe data, app)
 // plus a content-hashed atlas file under assets/ that the page loads asynchronously after first paint.
 // Optional CLI arg: output path relative to the project root, e.g. `node site-dev/build.mjs index.html`.
 import crypto from 'node:crypto';
@@ -12,6 +12,7 @@ const WRAP = path.join(ROOT, 'tools', 'wrapgen');
 const OUT_DIR = path.join(ROOT, 'site');
 
 const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+const pixelCss = fs.readFileSync(path.join(__dirname, 'pixel-theme.css'), 'utf8');
 const gen = fs.readFileSync(path.join(__dirname, 'gen.js'), 'utf8');
 const vanilla = fs.readFileSync(path.join(__dirname, 'vanilla-data.js'), 'utf8');
 const atlasBytes = fs.readFileSync(path.join(__dirname, 'vanilla-atlas.webp'));
@@ -43,10 +44,13 @@ const html = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minecraft Mod Creator · Fabric 26.4 模组工程生成器</title>
 <meta name="description" content="纯前端 Minecraft Java 26.4 + Fabric 模组工程生成器：可视化配置物品、方块、配方、自定义合成台、中立生物、生物召唤仪式、容器、红石、作物、多方块祭坛、Mixin 与模型，一键导出含 Gradle Wrapper 的完整模组工程 ZIP。">
-<meta name="theme-color" content="#1a1d22">
+<meta name="theme-color" content="#241d16">
 <link rel="icon" href="${FAVICON}">
 <style>
 ${css}
+</style>
+<style id="pixel-theme">
+${pixelCss}
 </style>
 </head>
 <body>
@@ -81,4 +85,4 @@ for (const name of fs.readdirSync(assetsDir)) {
 fs.writeFileSync(path.join(assetsDir, atlasFileName), atlasBytes);
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 fs.writeFileSync(outFile, html, 'utf8');
-console.log('Built ' + outFile + ' (' + (Buffer.byteLength(html, 'utf8') / 1024).toFixed(1) + ' KB) + ' + atlasRel + ' (' + (atlasBytes.length / 1024).toFixed(1) + ' KB)');
+console.log('Built ' + outFile + ' (' + (Buffer.byteLength(html, 'utf8') / 1024).toFixed(1) + ' KB, pixel theme ' + (Buffer.byteLength(pixelCss, 'utf8') / 1024).toFixed(1) + ' KB) + ' + atlasRel + ' (' + (atlasBytes.length / 1024).toFixed(1) + ' KB)');

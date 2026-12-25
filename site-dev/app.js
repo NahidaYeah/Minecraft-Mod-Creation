@@ -1469,36 +1469,42 @@
       ? (stationCrafter ? '合成台 · ' + (stationCrafter.name || stationCrafter.id) : '自定义合成台')
       : (RECIPE_TYPE_LABEL[r.type] || r.type);
 
-    var typeRow = h('div', { class: 'recipe-type-row' });
+    var typeSelect = h('select', { class: 'recipe-type-select', title: '选择配方类型' });
     RECIPE_TYPES.forEach(function (t) {
-      typeRow.appendChild(h('button', {
-        class: 'type-btn' + (r.type === t.value ? ' active' : ''), type: 'button', text: t.label,
-        onclick: function () {
-          if (r.type === t.value) return;
-          r.type = t.value;
-          if (t.value === 'crafting_shaped') resizeCells(r, 3, 3);
-          delete r.station;
-          renderRecipes(); schedulePreview();
-        }
-      }));
+      typeSelect.appendChild(h('option', { value: t.value, text: t.label }));
     });
     (S.crafters || []).forEach(function (c) {
-      var active = r.type === 'station' && String(r.station || '') === String(c.id || '');
-      typeRow.appendChild(h('button', {
-        class: 'type-btn station-type-btn' + (active ? ' active' : ''), type: 'button', title: '使用自定义合成台：' + (c.name || c.id),
-        text: '合成台 · ' + (c.name || c.id),
-        onclick: function () {
-          if (active) return;
-          r.type = 'station';
-          r.station = c.id;
-          fitStationCells(r, c);
-          renderRecipes(); schedulePreview();
-        }
-      }));
+      typeSelect.appendChild(h('option', { value: 'station:' + (c.id || ''), text: '合成台 · ' + (c.name || c.id) }));
     });
+    if (r.type === 'station' && !stationCrafter) {
+      typeSelect.appendChild(h('option', { value: 'station:' + (r.station || ''), text: '合成台 · ' + (r.station || '未指定') + '（不可用）' }));
+    }
+    typeSelect.value = r.type === 'station' ? ('station:' + (r.station || '')) : r.type;
+    typeSelect.addEventListener('change', function () {
+      var v = typeSelect.value;
+      if (v.indexOf('station:') === 0) {
+        var cid = v.slice('station:'.length);
+        var c = findCrafter(cid);
+        if (!c) { renderRecipes(); return; }
+        if (r.type === 'station' && String(r.station || '') === cid) return;
+        r.type = 'station';
+        r.station = cid;
+        fitStationCells(r, c);
+      } else {
+        if (r.type === v) return;
+        r.type = v;
+        if (v === 'crafting_shaped') resizeCells(r, 3, 3);
+        delete r.station;
+      }
+      renderRecipes(); schedulePreview();
+    });
+    var typeRow = h('div', { class: 'recipe-type-row' },
+      h('div', { class: 'field recipe-type-field' },
+        h('label', { class: 'lbl', text: '配方类型' }),
+        typeSelect));
     body.appendChild(typeRow);
     if (r.type === 'station' && !stationCrafter) {
-      body.appendChild(h('div', { class: 'note', text: '此配方引用的自定义合成台已被删除或尚未选择，请在上方点击一个“合成台 · …”类型按钮来重新指定。' }));
+      body.appendChild(h('div', { class: 'note', text: '此配方引用的自定义合成台已被删除或尚未选择，请在上方“配方类型”下拉框中选择一个自定义合成台来重新指定。' }));
     }
 
     var paintResult = null;
@@ -1539,11 +1545,12 @@
       var resultCell = h('div', { class: 'craft-cell', tabindex: '0', role: 'button', title: '点击选择产物格（边框会移动到产物格）' });
       resultCell.addEventListener('click', function () {
         activeQueryTarget = 'result';
+        syncActive();
         paintCells();
         if (searchPanel) searchPanel.sync();
       });
       resultCell.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activeQueryTarget = 'result'; paintCells(); if (searchPanel) searchPanel.sync(); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activeQueryTarget = 'result'; syncActive(); paintCells(); if (searchPanel) searchPanel.sync(); }
       });
       var resultCount = h('div', { class: 'result-count' });
       var resultLabel = h('div', { class: 'slot-label', text: '产物' });
@@ -1555,19 +1562,32 @@
       var activeCurrent = h('span', { class: 'ing-current' });
       var activeInput = h('input', { type: 'text', list: 'dl-items', placeholder: '直接输入完整材料 ID，如 minecraft:stick 或 rubymod:ruby', spellcheck: 'false', autocomplete: 'off' });
       activeInput.addEventListener('input', function () {
-        r.cells[selectedCraftCell] = activeInput.value;
-        paintCells();
+        if (activeQueryTarget === 'result') {
+          r.result.id = activeInput.value;
+          resultInput.value = activeInput.value;
+          paintResult();
+        } else {
+          r.cells[selectedCraftCell] = activeInput.value;
+          paintCells();
+        }
+        syncActive();
         schedulePreview();
       });
       activeInput.addEventListener('focus', function () {
-        activeQueryTarget = 'grid';
-        paintCells();
         if (searchPanel) searchPanel.sync();
       });
+      var activeClearBtn = h('button', { class: 'btn tiny ghost', type: 'button', text: '清空当前格', onclick: function () {
+        if (activeQueryTarget === 'result') {
+          r.result.id = '';
+          resultInput.value = '';
+        } else {
+          r.cells[selectedCraftCell] = '';
+        }
+        syncActive(); paintCells(); if (searchPanel) searchPanel.sync(); schedulePreview();
+      } });
       var activeBar = h('div', { class: 'ing-active-bar' },
-        activeLabel, activeCurrent, activeInput,
-        h('button', { class: 'btn tiny ghost', type: 'button', text: '清空当前格', onclick: function () { r.cells[selectedCraftCell] = ''; syncActive(); paintCells(); schedulePreview(); } }),
-        h('button', { class: 'btn tiny danger', type: 'button', text: '清空全部', onclick: function () { r.cells = ['', '', '', '', '', '', '', '', '']; syncActive(); paintCells(); schedulePreview(); } }));
+        activeLabel, activeCurrent, activeInput, activeClearBtn,
+        h('button', { class: 'btn tiny danger', type: 'button', text: '清空全部', onclick: function () { r.cells = ['', '', '', '', '', '', '', '', '']; syncActive(); paintCells(); if (searchPanel) searchPanel.sync(); schedulePreview(); } }));
 
       searchPanel = recipeSearchPanel(r, {
         placeholder: '搜索中文名或物品 ID，例如：木板、铁锭、红石…',
@@ -1587,7 +1607,8 @@
             r.result.id = id;
             resultInput.value = id;
             activeQueryTarget = 'result';
-            paintResult();
+            syncActive();
+            paintCells();
             schedulePreview();
           } else {
             r.cells[selectedCraftCell] = id;
@@ -1598,23 +1619,27 @@
           searchPanel.setActive(id);
         }
       });
-      resultInput.addEventListener('focus', function () { activeQueryTarget = 'result'; paintCells(); searchPanel.sync(); });
+      resultInput.addEventListener('focus', function () { activeQueryTarget = 'result'; syncActive(); paintCells(); searchPanel.sync(); });
 
       var patternEl = h('div', { class: 'pattern-preview' });
 
       function syncActive() {
+        var onResult = activeQueryTarget === 'result';
         var row = Math.floor(selectedCraftCell / 3) + 1, col = selectedCraftCell % 3 + 1;
-        activeLabel.textContent = '当前格 (' + row + ',' + col + ')';
+        activeLabel.textContent = onResult ? '产物 ID' : '当前格 (' + row + ',' + col + ')';
+        activeBar.classList.toggle('is-result', onResult);
         activeCurrent.replaceChildren();
-        var val = r.cells[selectedCraftCell] || '';
+        var val = onResult ? String(r.result.id || '') : (r.cells[selectedCraftCell] || '');
         if (val.trim()) {
           activeCurrent.appendChild(swatchNode(val, 24));
           activeCurrent.appendChild(h('span', { text: val }));
         } else {
           activeCurrent.appendChild(swatchNode('', 18));
-          activeCurrent.appendChild(h('span', { text: '空' }));
+          activeCurrent.appendChild(h('span', { text: onResult ? '未设置' : '空' }));
         }
-        activeInput.value = val;
+        if (document.activeElement !== activeInput) activeInput.value = val;
+        activeInput.placeholder = onResult ? '直接输入产物 ID，如 rubymod:ruby 或 minecraft:apple' : '直接输入完整材料 ID，如 minecraft:stick 或 rubymod:ruby';
+        activeClearBtn.textContent = onResult ? '清空产物' : '清空当前格';
       }
       function paintResult() {
         var val = String(r.result.id || '').trim();
@@ -1622,6 +1647,7 @@
         if (val) resultCell.appendChild(swatchNode(val, 44));
         resultCount.textContent = '× ' + numOr(r.result.count, 1);
         resultLabel.textContent = val ? (lookupIngredient(val) || { label: val }).label : '产物（未设置）';
+        if (activeQueryTarget === 'result') syncActive();
       }
       paintResult = paintResult;
       function paintCells() {
@@ -1696,8 +1722,8 @@
         })(si);
       }
       var sResultCell = h('div', { class: 'craft-cell', tabindex: '0', role: 'button', title: '点击选择产物格' });
-      sResultCell.addEventListener('click', function () { sTarget = 'result'; sPaint(); });
-      sResultCell.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sTarget = 'result'; sPaint(); } });
+      sResultCell.addEventListener('click', function () { sTarget = 'result'; sSyncActive(); sPaint(); });
+      sResultCell.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sTarget = 'result'; sSyncActive(); sPaint(); } });
       var sResultCount = h('div', { class: 'result-count' });
       var sResultLabel = h('div', { class: 'slot-label', text: '产物' });
       var sResultBox = h('div', { class: 'craft-result' }, sResultLabel, sResultCell, sResultCount);
@@ -1708,30 +1734,48 @@
       var sActiveCurrent = h('span', { class: 'ing-current' });
       var sActiveInput = h('input', { type: 'text', list: 'dl-items', placeholder: '输入或选择材料 ID，如 minecraft:stick 或 rubymod:ruby', spellcheck: 'false', autocomplete: 'off' });
       sActiveInput.addEventListener('input', function () {
-        r.cells[selectedCraftCell] = sActiveInput.value;
-        sPaint();
+        if (sTarget === 'result') {
+          r.result.id = sActiveInput.value;
+          resultInput.value = sActiveInput.value;
+          sPaintResult();
+        } else {
+          r.cells[selectedCraftCell] = sActiveInput.value;
+          sPaint();
+        }
+        sSyncActive();
         schedulePreview();
       });
-      sActiveInput.addEventListener('focus', function () { sTarget = 'grid'; sPaint(); });
+      var sActiveClearBtn = h('button', { class: 'btn tiny ghost', type: 'button', text: '清空当前格', onclick: function () {
+        if (sTarget === 'result') {
+          r.result.id = '';
+          resultInput.value = '';
+        } else {
+          r.cells[selectedCraftCell] = '';
+        }
+        sSyncActive(); sPaint(); schedulePreview();
+      } });
       var sActiveBar = h('div', { class: 'ing-active-bar' },
-        sActiveLabel, sActiveCurrent, sActiveInput,
-        h('button', { class: 'btn tiny ghost', type: 'button', text: '清空当前格', onclick: function () { r.cells[selectedCraftCell] = ''; sSyncActive(); sPaint(); schedulePreview(); } }),
+        sActiveLabel, sActiveCurrent, sActiveInput, sActiveClearBtn,
         h('button', { class: 'btn tiny danger', type: 'button', text: '清空全部', onclick: function () { r.cells = new Array(sCount).fill(''); sSyncActive(); sPaint(); schedulePreview(); } }));
       var sPatternEl = h('div', { class: 'pattern-preview' });
 
       function sSyncActive() {
+        var onResult = sTarget === 'result';
         var row = Math.floor(selectedCraftCell / sCols) + 1, col = selectedCraftCell % sCols + 1;
-        sActiveLabel.textContent = '当前格 (' + row + ',' + col + ')';
+        sActiveLabel.textContent = onResult ? '产物 ID' : '当前格 (' + row + ',' + col + ')';
+        sActiveBar.classList.toggle('is-result', onResult);
         sActiveCurrent.replaceChildren();
-        var val = r.cells[selectedCraftCell] || '';
+        var val = onResult ? String(r.result.id || '') : (r.cells[selectedCraftCell] || '');
         if (val.trim()) {
           sActiveCurrent.appendChild(swatchNode(val, 24));
           sActiveCurrent.appendChild(h('span', { text: val }));
         } else {
           sActiveCurrent.appendChild(swatchNode('', 18));
-          sActiveCurrent.appendChild(h('span', { text: '空' }));
+          sActiveCurrent.appendChild(h('span', { text: onResult ? '未设置' : '空' }));
         }
-        sActiveInput.value = val;
+        if (document.activeElement !== sActiveInput) sActiveInput.value = val;
+        sActiveInput.placeholder = onResult ? '直接输入产物 ID，如 rubymod:ruby 或 minecraft:apple' : '输入或选择材料 ID，如 minecraft:stick 或 rubymod:ruby';
+        sActiveClearBtn.textContent = onResult ? '清空产物' : '清空当前格';
       }
       function sPaintResult() {
         var val = String(r.result.id || '').trim();
@@ -1739,6 +1783,7 @@
         if (val) sResultCell.appendChild(swatchNode(val, 44));
         sResultCount.textContent = '× ' + numOr(r.result.count, 1);
         sResultLabel.textContent = val ? (lookupIngredient(val) || { label: val }).label : '产物（未设置）';
+        if (sTarget === 'result') sSyncActive();
       }
       paintResult = sPaintResult;
       function sPaint() {
@@ -1771,12 +1816,12 @@
           });
         }
       }
-      body.appendChild(h('div', { class: 'subhead', text: '自定义合成台网格（' + sCols + '×' + sRows + '，点击格子后输入材料，右键清除；产物格可点击切换边框）' }));
+      body.appendChild(h('div', { class: 'subhead', text: '自定义合成台网格（' + sCols + '×' + sRows + '，点击格子后输入材料，右键清除；点击产物格可切换编辑产物 ID）' }));
       body.appendChild(sWrap);
       body.appendChild(sActiveBar);
       body.appendChild(sPatternEl);
       body.appendChild(h('div', { class: 'note', text: '该配方只在自定义合成台「' + (stationCrafter.name || stationCrafter.id) + '」中生效：图案会自动裁剪为最小矩形，并在 ' + sCols + '×' + sRows + ' 网格内任意位置匹配（其余格子必须为空）。斜杠命令和原版工作台不会识别此配方。' }));
-      resultInput.addEventListener('focus', function () { sTarget = 'result'; sPaint(); });
+      resultInput.addEventListener('focus', function () { sTarget = 'result'; sSyncActive(); sPaint(); });
       sSyncActive();
       sPaint();
     } else if (r.type === 'crafting_shapeless') {
@@ -2150,7 +2195,7 @@
           h('div', { class: 'grid2', style: 'grid-template-columns:repeat(2,minmax(0,1fr));grid-column:span 2;align-content:start' },
             numField('硬度', c, 'hardness', { min: 0, step: '0.5' }),
             numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' }))),
-        h('div', { class: 'note', text: '右键打开 9 格储物界面（3×3 物品槽 + 玩家背包），支持快捷移动；破坏方块时内容物会掉落到地面。容器 ID：<b>' + ns + ':' + c.id + '</b>' }));
+        h('div', { class: 'note', html: '右键打开 9 格储物界面（3×3 物品槽 + 玩家背包），支持快捷移动；破坏方块时内容物会掉落到地面。容器 ID：<b>' + ns + ':' + c.id + '</b>' }));
     }
     specialListEl.appendChild(card('sp_container', {
       iconUpload: S.container && S.container.texture, glyph: '箱', title: '储物容器方块', sub: '9 格简易容器 · 右键打开 GUI',
@@ -2227,7 +2272,7 @@
           h('div', { class: 'field' }, h('label', { class: 'lbl', text: '种植说明' }), h('div', { class: 'hint', style: 'padding-top:6px', text: '种子可右键耕地点种，共 4 个阶段，成熟后破坏或右键收获。' }))),
         h('div', { class: 'subhead', text: '4 个生长阶段材质（PNG）' }),
         cropGrid,
-        h('div', { class: 'note', text: '种子物品 <b>' + ns + ':' + (cr.seedsId || '') + '</b> 会自动加入创造标签页与物品模型（使用阶段 0 材质）；作物方块会自动加入 minecraft:crops 与 maintains_farmland 标签，并随机的在耕地上生长。' }));
+        h('div', { class: 'note', html: '种子物品 <b>' + ns + ':' + (cr.seedsId || '') + '</b> 会自动加入创造标签页与物品模型（使用阶段 0 材质）；作物方块会自动加入 minecraft:crops 与 maintains_farmland 标签，并随机的在耕地上生长。' }));
     }
     specialListEl.appendChild(card('sp_crop', {
       iconUpload: S.crop && S.crop.textures && S.crop.textures[3], glyph: '苗', title: '自定义作物', sub: '种子物品 + 耕地种植 + 4 阶段生长 + 收获',
@@ -2267,7 +2312,7 @@
           selectField('粒子效果', al, 'particle', ALTAR_PARTICLE_OPTS),
           selectField('激活音效', al, 'activationSound', ALTAR_SOUND_OPTS),
           h('div', { class: 'field' }, h('label', { class: 'lbl', text: '提示' }), h('div', { class: 'hint', style: 'padding-top:6px', text: '结构成立时右键返回成功，否则无反应。' }))),
-        h('div', { class: 'note', text: '激活时在祭坛上方生成粒子并播放音效，同时给右键玩家添加 <b>' + (EFFECTS.filter(function (e) { return e.value === al.effect; })[0] || { label: al.effect }).label + '</b> ' + numOr(al.duration, 10) + ' 秒。' }));
+        h('div', { class: 'note', html: '激活时在祭坛上方生成粒子并播放音效，同时给右键玩家添加 <b>' + (EFFECTS.filter(function (e) { return e.value === al.effect; })[0] || { label: al.effect }).label + '</b> ' + numOr(al.duration, 10) + ' 秒。' }));
     }
     specialListEl.appendChild(card('sp_altar', {
       iconUpload: S.altar && S.altar.texture, glyph: '坛', title: '多方块祭坛', sub: '3×3 结构核心 · 粒子 + 音效 + 药水效果',
