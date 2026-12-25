@@ -1962,13 +1962,13 @@
       });
     }
     if (pv.cmdText) {
-      pv.cmdPlain = 'cd ' + id + '-fabric-26.4\n./gradlew build        # macOS / Linux\ngradlew.bat build      # Windows\n# 构建产物: build/libs/' + id + '-' + ver + '.jar';
+      pv.cmdPlain = 'cd ' + id + '-fabric-26.4\nbuild-jar.bat          # Windows 一键构建\n./build-jar.sh         # macOS / Linux 一键构建\n# 手动构建: gradlew.bat build / ./gradlew build\n# 构建产物: output/' + id + '-' + ver + '.jar';
       pv.cmdText.textContent = pv.cmdPlain;
     }
     if (pv.tree) renderTree();
     if (pv.fileBox) renderFilePreview();
     if (pv.exportInfo) {
-      pv.exportInfo.textContent = '将导出：' + id + '-' + ver + '-fabric-26.4-project.zip' + (files ? '（约 ' + formatSize(filesSize(files)) + '，打包后下载）' : '');
+      pv.exportInfo.textContent = '将导出：' + id + '-' + ver + '-fabric-26.4-project.zip' + (files ? '（约 ' + formatSize(filesSize(files)) + '，含 Gradle Wrapper 与一键构建脚本，打包后下载）' : '');
     }
   }
 
@@ -2097,7 +2097,7 @@
       return;
     }
     if (b.length > 4 && b[0] === 0x50 && b[1] === 0x4B) {
-      pv.fileBox.appendChild(h('div', { class: 'bin-box', text: '二进制 JAR / ZIP 文件 · ' + formatSize(b.length) + '\nGradle Wrapper 文件将原样写入导出 ZIP（gradlew 具备可执行权限）' }));
+      pv.fileBox.appendChild(h('div', { class: 'bin-box', text: '二进制 JAR / ZIP 文件 · ' + formatSize(b.length) + '\nGradle Wrapper 与一键构建脚本将原样写入导出 ZIP（gradlew / build-jar.sh / build-jar.command 具备可执行权限）' }));
       return;
     }
     pv.fileBox.appendChild(h('div', { class: 'bin-box', text: '二进制文件 · ' + b.length + ' 字节' }));
@@ -2120,7 +2120,7 @@
       document.body.appendChild(a);
       a.click();
       setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
-      toast('已导出完整模组工程 ZIP（含 Gradle Wrapper）', 'gold');
+      toast('已导出完整模组工程 ZIP（含 Gradle Wrapper 与一键构建脚本）', 'gold');
     } catch (e) {
       toast('导出失败：' + (e && e.message ? e.message : e), 'error');
     }
@@ -2702,7 +2702,7 @@
       h('div', { class: 'ver-item' }, h('div', { class: 'ver-k' }, 'FABRIC LOOM'), h('div', { class: 'ver-v' }, '1.20.2')),
       h('div', { class: 'ver-item' }, h('div', { class: 'ver-k' }, 'GRADLE'), h('div', { class: 'ver-v' }, '9.9.4（含 Wrapper）')),
       h('div', { class: 'ver-item' }, h('div', { class: 'ver-k' }, 'JAVA'), h('div', { class: 'ver-v' }, '25'))));
-    body.appendChild(h('div', { class: 'note', text: '生成的工程自带 <b>Gradle Wrapper</b>（gradlew / gradlew.bat / gradle-wrapper.jar / properties），解压后运行 <b>gradlew.bat build</b> 即可自动下载 Gradle 9.9.4 并构建；需要本机安装 <b>JDK 25</b>。所有 Java 模板均已用 Loom 1.20.2 对 Minecraft 26.4 实际编译通过。' }));
+    body.appendChild(h('div', { class: 'note', html: '生成的工程自带 <b>Gradle Wrapper</b>（gradlew / gradlew.bat / gradle-wrapper.jar / properties）与<b>一键构建脚本</b>（build-jar.bat / build-jar.command / build-jar.sh）：解压后运行一键脚本会先检查 <b>JDK 25</b>，再自动下载 Gradle 9.9.4 并构建出可安装的 JAR（复制到 output/）；也可以手动运行 gradlew.bat build。所有 Java 模板均已用 Loom 1.20.2 对 Minecraft 26.4 实际编译通过。' }));
     sec.appendChild(body);
     return sec;
   }
@@ -2786,20 +2786,21 @@
   }
 
   function buildExportSection() {
-    var sec = sectionShell('export', '10', '生成与导出完整模组工程', '一键下载完整工程 ZIP：包含 Gradle Wrapper、模组源码、资源文件、数据文件与 mixin 配置，解压后即可用 JDK 25 本地构建。');
+    var sec = sectionShell('export', '10', '生成与导出完整模组工程', '一键下载完整工程 ZIP：包含 Gradle Wrapper、模组源码、资源文件、数据文件、Mixin 配置与一键构建脚本，解压后用 JDK 25 即可自动构建出可安装的 JAR。');
     var body = h('div');
     exportSummaryEl = h('div', { class: 'note green' });
     body.appendChild(exportSummaryEl);
     var steps = h('div', { class: 'pv-export-steps' });
-    steps.appendChild(h('div', {}, h('b', { text: '1. 导出' }), '：点击下方按钮下载 <code>模组ID-版本-fabric-26.4-project.zip</code>，同时已内嵌 Gradle 9.9.4 Wrapper。'));
-    steps.appendChild(h('div', {}, h('b', { text: '2. 解压' }), ' 到任意空目录，确保 <code>gradlew</code>、<code>gradlew.bat</code>、<code>gradle/wrapper/</code> 与 <code>src/</code> 位于工程根目录。'));
-    steps.appendChild(h('div', {}, h('b', { text: '3. 安装 JDK 25' }), '（JAVA_HOME 指向 JDK 25），首次构建需要联网下载 Gradle 9.9.4、Loom 1.20.2、Minecraft 26.4 与 Fabric API 0.169.4+26.4。'));
-    steps.appendChild(h('div', {}, h('b', { text: '4. 构建' }), '：Windows 在工程目录运行 <code>gradlew.bat build</code>，macOS / Linux 运行 <code>./gradlew build</code>。'));
-    steps.appendChild(h('div', {}, h('b', { text: '5. 获取模组' }), '：构建产物位于 <code>build/libs/&lt;模组ID&gt;-&lt;版本&gt;.jar</code>。'));
-    steps.appendChild(h('div', {}, h('b', { text: '6. 游玩' }), '：在 Minecraft Java 26.4 中安装 Fabric Loader 0.20.1 与 Fabric API 0.169.4+26.4，将生成的 jar 放入 <code>mods</code> 文件夹。'));
+    steps.appendChild(h('div', { html: '<b>1. 导出</b>：点击下方按钮下载 <code>模组ID-版本-fabric-26.4-project.zip</code>，内嵌 Gradle 9.9.4 Wrapper 与一键构建脚本。' }));
+    steps.appendChild(h('div', { html: '<b>2. 解压</b>到任意空目录，确保 <code>gradlew</code>、<code>gradlew.bat</code>、<code>build-jar.bat</code>、<code>build-jar.sh</code>、<code>gradle/wrapper/</code> 与 <code>src/</code> 位于工程根目录。' }));
+    steps.appendChild(h('div', { html: '<b>3. 准备 JDK 25</b>：安装 JDK 25 并确保 <code>java</code> 在 PATH 中（或将 <code>JAVA_HOME</code> 指向 JDK 25）。首次构建需要联网下载 Gradle 9.9.4、Loom 1.20.2、Minecraft 26.4 与 Fabric API 0.169.4+26.4，依赖会缓存在本机。' }));
+    steps.appendChild(h('div', { html: '<b>4. 一键构建</b>：Windows 双击 <code>build-jar.bat</code>；macOS 双击 <code>build-jar.command</code>；macOS / Linux 终端也可运行 <code>./build-jar.sh</code>。脚本会检查 Java 版本并自动执行 <code>gradlew build</code>。' }));
+    steps.appendChild(h('div', { html: '<b>5. 获取模组</b>：脚本会把最终可安装的模组 JAR 复制到 <code>output/&lt;模组ID&gt;-&lt;版本&gt;.jar</code>（原始产物位于 <code>build/libs/</code>）。' }));
+    steps.appendChild(h('div', { html: '<b>6. 游玩</b>：在 Minecraft Java 26.4 中安装 Fabric Loader 0.20.1 与 Fabric API 0.169.4+26.4，将 <code>output/</code> 里的 JAR 放入 <code>mods</code> 文件夹。' }));
     body.appendChild(steps);
+    body.appendChild(h('div', { class: 'note gold' }, h('b', { text: '需要 JAR？' }), ' ZIP 已内置一键构建脚本：解压后 Windows 双击 ', h('code', { text: 'build-jar.bat' }), '，macOS 双击 ', h('code', { text: 'build-jar.command' }), '（或运行 ', h('code', { text: './build-jar.sh' }), '），脚本会检查 JDK 25 并自动构建，把可安装的 JAR 放到 ', h('code', { text: 'output/' }), ' 目录。'));
     body.appendChild(h('div', { class: 'pv-export-row', style: 'margin-top:12px;max-width:420px' },
-      h('button', { class: 'btn gold export-btn', type: 'button', text: '导出工程 ZIP', onclick: exportZip })));
+      h('button', { class: 'btn gold export-btn', type: 'button', text: '导出工程 ZIP（含一键构建脚本）', onclick: exportZip })));
     sec.appendChild(body);
     return sec;
   }
@@ -2815,7 +2816,7 @@
     special: '容器 / 红石 / 作物 / 祭坛',
     mixins: '三种原版行为预设',
     models: '用 JSON 覆盖自动模型',
-    export: '下载含 Gradle Wrapper 的 ZIP'
+    export: '下载含 Gradle Wrapper 与一键构建脚本的 ZIP'
   };
   function buildHubEmpty() {
     var art = h('div', { class: 'hub-empty-art' });
@@ -3107,7 +3108,7 @@
       h('div', { class: 'panel home-side-panel' },
         h('div', { class: 'home-side-title', text: '已锁定工具链' }),
         lockGrid,
-        h('div', { class: 'home-side-tip', text: '所有生成模板均已通过 Loom 1.20.2 编译验证；导出 ZIP 内嵌 Gradle Wrapper，解压后运行 gradlew.bat build 即可构建。' })));
+        h('div', { class: 'home-side-tip', text: '所有生成模板均已通过 Loom 1.20.2 编译验证；导出 ZIP 内嵌 Gradle Wrapper 与一键构建脚本（build-jar.bat / build-jar.command / build-jar.sh），解压后运行脚本即可生成可安装的 JAR。' })));
 
     return h('main', { class: 'home', id: 'homeScreen', hidden: true },
       h('div', { class: 'home-topbar' },
@@ -3244,8 +3245,8 @@
       if (enabledMixinCount()) parts.push(enabledMixinCount() + ' 个 Mixin 预设');
       if (S.customModels.length) parts.push(S.customModels.length + ' 个模型覆盖');
       exportSummaryEl.textContent = parts.length
-        ? '当前工程内容：' + parts.join('、') + '。导出包同时包含 fabric.mod.json、入口类、客户端类、资源与数据文件、Gradle Wrapper。'
-        : '当前为空工程：仅包含自定义模组信息、Gradle Wrapper 与最小 Fabric 入口，可直接构建作为起点。';
+        ? '当前工程内容：' + parts.join('、') + '。导出包同时包含 fabric.mod.json、入口类、客户端类、资源与数据文件、Gradle Wrapper 与一键构建脚本（build-jar.bat / build-jar.command / build-jar.sh）。'
+        : '当前为空工程：仅包含自定义模组信息、Gradle Wrapper、一键构建脚本与最小 Fabric 入口，可直接构建作为起点。';
     }
   }
   function refreshStructure() {
@@ -3283,7 +3284,7 @@
       topSaveBtnEl,
       h('button', { class: 'btn ghost small', type: 'button', text: '载入示例', title: '新建一个包含全部功能类型的示例模组（不会覆盖已有模组）', onclick: loadDemo }),
       h('button', { class: 'btn ghost small preview-toggle', type: 'button', text: '文件预览', onclick: openPreviewDrawer }),
-      h('button', { class: 'btn primary small export-btn', type: 'button', text: '导出 ZIP', onclick: exportZip }));
+      h('button', { class: 'btn primary small export-btn', type: 'button', text: '导出 ZIP', title: '导出完整工程 ZIP（含 Gradle Wrapper 与一键构建脚本）', onclick: exportZip }));
     return h('header', { class: 'topbar' },
       h('div', { class: 'brand clickable', role: 'button', tabindex: '0', title: '返回主界面（查看已保存的模组）', onclick: goHub, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHub(); } } },
         h('div', { class: 'brand-logo', html: LOGO_SVG }),
@@ -3366,9 +3367,9 @@
     pv.exportInfo = h('div', { class: 'hint' });
     body.appendChild(pv.exportInfo);
     body.appendChild(h('div', { class: 'pv-export-row' },
-      h('button', { class: 'btn gold export-btn', type: 'button', text: '导出工程 ZIP', onclick: exportZip })));
+      h('button', { class: 'btn gold export-btn', type: 'button', text: '导出工程 ZIP', title: '导出完整工程 ZIP（含 Gradle Wrapper 与一键构建脚本）', onclick: exportZip })));
     var steps = h('div', { class: 'pv-export-steps' });
-    steps.innerHTML = '<b>导出后：</b>解压 ZIP → 使用 <code>JDK 25</code> 运行 <code>gradlew.bat build</code>（Windows）或 <code>./gradlew build</code> → 取 <code>build/libs/</code> 下的 jar 放入 Minecraft 26.4 + Fabric 的 mods 目录。';
+    steps.innerHTML = '<b>导出后：</b>解压 ZIP → 使用 <code>JDK 25</code> 双击 <code>build-jar.bat</code>（Windows）或 <code>build-jar.command</code>（macOS），也可运行 <code>./build-jar.sh</code> → 脚本自动构建并把 JAR 复制到 <code>output/</code> → 把 JAR 与 Fabric API 放入 Minecraft 26.4 + Fabric 的 mods 目录。';
     body.appendChild(steps);
 
     panel.appendChild(head);

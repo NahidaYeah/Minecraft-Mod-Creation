@@ -1,6 +1,6 @@
 # Minecraft Mod Creation
 
-一个纯前端的 Minecraft Java 版 Fabric 模组工程生成器：在网页里配置物品、方块、配方、生物、容器、红石方块、作物、多方块祭坛、Mixin 预设与自定义模型，上传自己的 PNG 贴图，然后在浏览器本地实时生成完整工程并导出为带 Gradle Wrapper 的 ZIP。无需后端、无需注册、不上传任何文件。
+一个纯前端的 Minecraft Java 版 Fabric 模组工程生成器：在网页里配置物品、方块、配方、生物、容器、红石方块、作物、多方块祭坛、Mixin 预设与自定义模型，上传自己的 PNG 贴图，然后在浏览器本地实时生成完整工程并导出为带 Gradle Wrapper 与一键构建脚本的 ZIP。无需后端、无需注册、不上传任何文件。
 
 站点自带「主界面」与本地保存：可以创建、命名并管理多个模组工程，编辑会自动保存到当前浏览器（优先 IndexedDB，不可用时回退 `localStorage`），刷新或重新打开页面后内容不会丢失；重要工程仍建议导出 ZIP 备份。
 
@@ -46,7 +46,7 @@
 ### 02 游戏版本与加载器
 
 - 显示 Minecraft 版本、Fabric Loader、Fabric API、Fabric Loom、Gradle、Java 六项锁定版本。
-- 生成的工程默认配置标准仓库（Fabric Maven、Maven Central、Gradle Plugin Portal）与 Gradle 9.9.4 Wrapper。
+- 生成的工程默认配置标准仓库（Fabric Maven、Maven Central、Gradle Plugin Portal）、Gradle 9.9.4 Wrapper 与一键构建脚本（`build-jar.bat` / `build-jar.command` / `build-jar.sh`）。
 
 ### 03 物品
 
@@ -113,13 +113,13 @@
 ### 10 生成导出与实时预览
 
 - 每次修改后自动校验配置并在本地重新生成工程；顶部状态条与错误栏会列出所有问题，存在问题时禁用导出。
-- 预览面板包含工程统计、可搜索的文件树，以及文本 / PNG（显示尺寸与大小）/ JAR 文件预览。
+- 预览面板包含工程统计、可搜索的文件树，以及文本 / PNG（显示尺寸与大小）/ JAR 文件预览；文件树中可直接看到 `build-jar.bat`、`build-jar.command`、`build-jar.sh`、`gradlew`、`gradlew.bat`、`gradle/wrapper/`、`README.md` 与 `.gitignore`。
 - 校验内容覆盖：ID 格式与全局唯一性（物品、方块、方块物品、种子、刷怪蛋等共享命名空间）、Java 关键字、必填贴图、配方图案与重复 ID、Mixin 目标、自定义模型 JSON 等。
-- 导出为 `<模组ID>-<版本>-fabric-26.4-project.zip`，使用存储方式打包，写入 CRC32、UTF-8 文件名，并保留 `gradlew` 的可执行权限。
+- 导出为 `<模组ID>-<版本>-fabric-26.4-project.zip`，使用存储方式打包，写入 CRC32、UTF-8 文件名，并保留 `gradlew`、`build-jar.sh`、`build-jar.command` 的可执行权限；解压后即可用内置一键脚本构建出可安装的 JAR。
 
 ### 内置示例
 
-点击主界面、空状态或顶部“载入示例”都会新建一个独立的“红宝石模组”（`rubymod`）工程并自动保存到当前浏览器，不会覆盖已有模组；示例覆盖全部功能类型：4 件物品、4 个基础方块、5 个配方、2 个生物、容器/红石/作物/祭坛各 1 个、3 类 Mixin 全部启用，共生成 118 个工程文件；示例贴图由页面内 Canvas 现场绘制，不依赖外部资源，并会随工程一起以 PNG 数据保存在本地。
+点击主界面、空状态或顶部“载入示例”都会新建一个独立的“红宝石模组”（`rubymod`）工程并自动保存到当前浏览器，不会覆盖已有模组；示例覆盖全部功能类型：4 件物品、4 个基础方块、5 个配方、2 个生物、容器/红石/作物/祭坛各 1 个、3 类 Mixin 全部启用，共生成 121 个工程文件（含 Gradle Wrapper 与一键构建脚本）；示例贴图由页面内 Canvas 现场绘制，不依赖外部资源，并会随工程一起以 PNG 数据保存在本地。
 
 ## 使用方式
 
@@ -129,11 +129,19 @@
 4. 在配方页的有序合成卡片中，选中网格格子后可通过“物品 ID 查询”用中文名或 ID 搜索材料，点击结果或按 Enter 填入；原版物品使用真实图标。
 5. 刷新或重新打开页面后，主界面仍会列出已保存的模组，点击卡片即可恢复全部内容（包括上传的贴图与上次停留的分页）。
 6. 确认顶部状态为“配置有效 · 可导出 ZIP”，留意预览面板中的文件树与错误提示。
-7. 点击“导出 ZIP”保存工程，解压后进入工程目录构建。本地保存仅存于当前浏览器，重要工程请导出 ZIP 备份。
+7. 点击“导出 ZIP”保存工程，解压后运行内置的一键构建脚本（见下文）。本地保存仅存于当前浏览器，重要工程请导出 ZIP 备份。
 
 ### 构建导出的模组工程
 
-需要本机安装 **JDK 25**，并首次联网下载 Gradle 9.9.4 与 Fabric 依赖：
+导出 ZIP 内已包含 Gradle 9.9.4 Wrapper 与一键构建脚本（`build-jar.bat`、`build-jar.command`、`build-jar.sh`），无需本机预装 Gradle。需要本机安装 **JDK 25**，首次构建需联网下载 Gradle 9.9.4、Fabric Loom 1.20.2、Minecraft 26.4 与 Fabric API 0.169.4+26.4（依赖会缓存在本机）：
+
+- **Windows**：解压后双击 `build-jar.bat`。
+- **macOS**：解压后双击 `build-jar.command`（或在终端执行 `./build-jar.command`）。
+- **macOS / Linux 终端**：执行 `./build-jar.sh`。
+
+脚本会先检查 `JAVA_HOME/bin/java` 或 `PATH` 中的 `java` 版本（低于 25 或无 Java 时会给出明确错误提示并退出），然后自动执行 `gradlew build`，最后把最终可安装的模组 JAR 复制到 `output/<模组ID>-<版本>.jar` 并打印完整路径。原始构建产物仍位于 `build/libs/<模组ID>-<版本>.jar`。
+
+也可以手动构建：
 
 ```bash
 # Windows
@@ -143,13 +151,13 @@ gradlew.bat build
 ./gradlew build
 ```
 
-产物位于 `build/libs/<模组ID>-<版本>.jar`。将 jar 放入 `.minecraft/mods`，并确保该 Minecraft 实例已安装：
+将 `output/`（或 `build/libs/`）中的 JAR 放入 `.minecraft/mods`，并确保该 Minecraft 实例已安装：
 
 - Minecraft Java 26.4
 - Fabric Loader 0.20.1
 - Fabric API 0.169.4+26.4
 
-导出工程还会包含 `gradlew`、`gradlew.bat`、`gradle/wrapper/gradle-wrapper.jar` 与 `gradle/wrapper/gradle-wrapper.properties`，无需本机预装 Gradle。若构建时报错，请先确认 `java -version` 为 25，并检查能否访问 `services.gradle.org`、`maven.fabricmc.net` 与 Maven Central。
+导出工程还会包含 `.gitignore`（忽略 `build/`、`.gradle/`、`run/`、`out/`、`output/` 等目录）与工程说明 `README.md`。若构建时报错，请先确认 `java -version` 为 25，并检查能否访问 `services.gradle.org`、`maven.fabricmc.net` 与 Maven Central。
 
 ## 仓库结构
 
@@ -199,7 +207,8 @@ const files = ModGen.generateProject(config, wrapper); // { '相对路径': 字�
 
 - **模板编译验证**：使用 JDK 25、Gradle 9.9.4、Fabric Loom 1.20.2、Minecraft 26.4、Fabric Loader 0.20.1、Fabric API 0.169.4+26.4，对“全功能工程”（156 个文件，包含全部物品/方块/配方/生物/容器/红石/作物/祭坛/Mixin/模型覆盖）以及 7 个子集（仅物品、仅方块、仅容器、仅生物、仅特殊方块、仅 Mixin、最小工程）分别生成并执行 `build`，结果均为 `BUILD SUCCESSFUL`。
 - **浏览器交互验证**：在 Chromium 内核的页面环境中验证了主界面（初始进入显示模组管理中心，空状态、真实统计与游戏风格底边装饰均正常渲染）、点击「新建模组」进入新建表单、默认值与非法模组 ID 校验拦截、合法创建后进入编辑器并立即保存、修改模组名称 / 版本后约 0.5 秒自动保存、Ctrl+S 手动保存与提示、左侧 10 个内容分页切换时仅当前页面可见、返回主界面后卡片显示最新名称/版本/统计、刷新页面后主界面仍列出已保存模组并可点击恢复全部字段与上次停留分页、载入示例会创建独立工程并保存（118 个工程文件、配置有效，刷新后上传贴图以 blob 形式恢复并正常显示）、配方页“物品 ID 查询”中文搜索（“钻石”16 项、“木板”12 项、“红石”6 项）显示中文名 + `minecraft:` ID + 真实原版图标（背景图集偏移各不相同，非首字色块），点击结果或按 Enter 可填入当前格并同步「当前格」栏与实时预览，修改后自动保存并在刷新后保持；同时验证了多工程切换、删除确认弹窗的取消 / 确认、删除当前打开工程后的状态重置、空状态载入示例，以及在禁用 IndexedDB 时回退到 localStorage 的保存与恢复流程，控制台无错误或警告。
-- **ZIP 结构验证**：通过 Python `zipfile` 检查了导出的 ZIP（CRC 正确、UTF-8 文件名、存储方式、`gradlew` 可执行位）。
+- **ZIP 结构验证**：通过 Python `zipfile` 检查了导出的 ZIP（CRC 正确、UTF-8 文件名、存储方式、`gradlew` / `build-jar.sh` / `build-jar.command` 可执行位，`build-jar.bat` 为 UTF-8 无 BOM + CRLF，`build-jar.sh` / `build-jar.command` 为 LF）。
+- **一键构建脚本验证**：在真实 Windows `cmd` 与 sh 环境下验证了生成的 `build-jar.bat` / `build-jar.sh` / `build-jar.command`：能正确识别 Java 26 与 JDK 25 并完成构建、复制到 `output/<模组ID>-<版本>.jar`；对旧版 Java（如 1.8）、未安装 Java、Gradle 构建失败与找不到目标 JAR 的情况均给出对应中文错误提示并以非零退出码结束；中文输出在默认 CP936 控制台与 UTF-8 环境下均无乱码。另使用 `tools/gen264min` 最小工程通过 `build-jar.bat` 与 `build-jar.sh` 实际执行 `gradlew build`（Gradle 9.9.4 / Loom 1.20.2），均输出 `BUILD SUCCESSFUL` 并生成可安装 JAR（含正确的 `fabric.mod.json`）。
 - **容器掉落**：已通过 `javap` 确认 Minecraft 26.4 的 `BlockEntity.preRemoveSideEffects` 会对实现 `Container` 的方块实体自动执行 `Containers.dropContents`。
 
 尚未覆盖 / 需要注意：
@@ -210,6 +219,7 @@ const files = ModGen.generateProject(config, wrapper); // { '相对路径': 字�
 - 功能范围为“中等及以下”：每个工程最多 1 个容器、1 个红石方块、1 个作物、1 个祭坛；不提供实体模型上传、任意 Mixin 代码、驯服/繁殖/复杂 AI、漏斗/比较器、可旋转或持久化多方块机器等。
 - 贴图仅接受 PNG（通过文件签名与图片解码校验），非正方形、非 16/32/64 尺寸或大于 1 MB 时会有提示，但仍建议使用正方形像素贴图。
 - 页面完全在浏览器内运行，模组草稿保存在当前浏览器本地：优先使用 IndexedDB（数据库 `minecraft-mod-creation`，含 `projects` / `summaries`），不可用时回退到 `localStorage`。编辑后约 0.5 秒自动保存，也可用顶部「保存」或 Ctrl+S 手动保存；刷新或重新打开页面后可在主界面看到并继续编辑。
+- 页面完全在浏览器内运行，无法直接在网页里编译出 JAR：导出的是完整工程 + 一键构建脚本，实际编译在本机进行，因此构建机需要 JDK 25，且首次构建需要联网下载 Gradle 与 Fabric 依赖。
 - 本地保存的数据仅存在当前浏览器与当前站点来源下：清除站点数据、更换浏览器、使用无痕/隐私窗口或禁用本地存储都会丢失已保存的模组；本地双击打开（`file://`）与线上 GitHub Pages 属于不同来源，数据互不共享。数据不会上传到服务器，重要工程请定期导出 ZIP 备份。
 - 保存内容包含全部配置与上传贴图的 PNG 数据（Base64）；受浏览器本地存储配额限制，单个工程包含大量高分辨率贴图时可能保存失败并提示错误（此时仍可导出 ZIP）。
 

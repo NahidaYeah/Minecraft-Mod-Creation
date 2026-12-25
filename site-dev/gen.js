@@ -401,15 +401,187 @@
       'validateDistributionUrl=true\n' +
       'zipStoreBase=GRADLE_USER_HOME\n' +
       'zipStorePath=wrapper/dists\n');
-    add('.gitignore', 'build/\n.gradle/\nrun/\n.idea/\n*.iml\nout/\n');
+    var jarName = ns + '-' + modVersion + '.jar';
+    var buildBat = [
+      '@echo off',
+      'if "%~1"=="--mcr-utf8" goto mcr_run',
+      'set "MCR_CMD=cmd"',
+      'if defined ComSpec set "MCR_CMD=%ComSpec%"',
+      'chcp 65001 >nul',
+      '"%MCR_CMD%" /d /c ""%~f0" --mcr-utf8"',
+      'exit /b %errorlevel%',
+      '',
+      ':mcr_run',
+      'chcp 65001 >nul',
+      'cd /d "%~dp0"',
+      'setlocal EnableExtensions EnableDelayedExpansion',
+      'title 一键构建 JAR - ' + ns + ' ' + modVersion,
+      'echo ============================================',
+      'echo   一键构建模组 JAR  ' + ns + ' ' + modVersion,
+      'echo   目标：Minecraft ' + MC_VERSION + ' / Fabric',
+      'echo ============================================',
+      'echo.',
+      'echo [1/3] 检查 JDK 25 ...',
+      'set "JAVA_CMD=java"',
+      'if defined JAVA_HOME if exist "%JAVA_HOME%\\bin\\java.exe" set "JAVA_CMD=%JAVA_HOME%\\bin\\java.exe"',
+      '"%JAVA_CMD%" -version >nul 2>&1',
+      'if errorlevel 1 goto nojava',
+      'set "JAVA_VER="',
+      'if not defined TEMP set "TEMP=."',
+      'set "JAVA_VER_FILE=%TEMP%\\mcr-java-version-%RANDOM%-%RANDOM%.txt"',
+      '"%JAVA_CMD%" -version >"%JAVA_VER_FILE%" 2>&1',
+      'for /f "usebackq tokens=1,2,3" %%a in ("%JAVA_VER_FILE%") do (',
+      '  if not defined JAVA_VER if /i "%%b"=="version" set "JAVA_VER=%%~c"',
+      ')',
+      'del "%JAVA_VER_FILE%" >nul 2>&1',
+      'if not defined JAVA_VER goto nojava',
+      'set "JAVA_MAJOR="',
+      'for /f "tokens=1 delims=.-" %%m in ("!JAVA_VER!") do set "JAVA_MAJOR=%%m"',
+      'if not defined JAVA_MAJOR goto nojava',
+      'if !JAVA_MAJOR! LSS 25 goto oldjava',
+      'echo       检测到 Java !JAVA_VER!，满足要求。',
+      'echo.',
+      'echo [2/3] 正在执行 Gradle 构建 ...',
+      'echo       首次构建需要联网下载 Gradle ' + GRADLE_VERSION + '、Loom ' + LOOM_VERSION + '、Minecraft ' + MC_VERSION + ' 与 Fabric API。',
+      'echo       可能需要几分钟，请耐心等待。',
+      'echo.',
+      'call gradlew.bat build',
+      'if errorlevel 1 goto buildfail',
+      'echo.',
+      'echo [3/3] 收集生成的模组 JAR ...',
+      'set "JAR_NAME=' + jarName + '"',
+      'if not exist "build\\libs\\!JAR_NAME!" goto nojar',
+      'if not exist "output" mkdir "output"',
+      'copy /y "build\\libs\\!JAR_NAME!" "output\\!JAR_NAME!" >nul',
+      'if errorlevel 1 goto copyfail',
+      'echo.',
+      'echo ============================================',
+      'echo   构建成功',
+      'echo   JAR 位置："%CD%\\output\\!JAR_NAME!"',
+      'echo   请将 JAR 与 Fabric API 放入 Minecraft ' + MC_VERSION + ' 的 mods 文件夹。',
+      'echo ============================================',
+      'echo.',
+      'pause',
+      'exit /b 0',
+      '',
+      ':nojava',
+      'echo.',
+      'echo [错误] 未找到可用的 Java。',
+      'echo        请安装 JDK 25，并把 JAVA_HOME 指向 JDK 25 或将其 bin 目录加入 PATH。',
+      'goto failend',
+      '',
+      ':oldjava',
+      'echo.',
+      'echo [错误] 检测到 Java !JAVA_VER!，本项目需要 JDK 25 或更高版本。',
+      'echo        请安装 JDK 25，并把 JAVA_HOME 指向 JDK 25 或将其 bin 目录加入 PATH。',
+      'goto failend',
+      '',
+      ':buildfail',
+      'echo.',
+      'echo [错误] Gradle 构建失败，请查看上方日志。',
+      'goto failend',
+      '',
+      ':nojar',
+      'echo.',
+      'echo [错误] 未找到 build\\libs\\!JAR_NAME!，请查看上方日志。',
+      'goto failend',
+      '',
+      ':copyfail',
+      'echo.',
+      'echo [错误] 复制 JAR 到 output 目录失败。',
+      'goto failend',
+      '',
+      ':failend',
+      'echo.',
+      'pause',
+      'exit /b 1'
+    ].join('\r\n') + '\r\n';
+    add('build-jar.bat', buildBat);
+    var buildSh = [
+      '#!/usr/bin/env sh',
+      'set -e',
+      'cd "$(dirname "$0")"',
+      '',
+      'echo "============================================"',
+      'echo "  一键构建模组 JAR  ' + ns + ' ' + modVersion + '"',
+      'echo "  目标：Minecraft ' + MC_VERSION + ' / Fabric"',
+      'echo "============================================"',
+      'echo',
+      'echo "[1/3] 检查 JDK 25 ..."',
+      'JAVA_CMD="java"',
+      'if [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/java" ]; then',
+      '  JAVA_CMD="$JAVA_HOME/bin/java"',
+      'fi',
+      'if [ ! -x "$JAVA_CMD" ] && ! command -v "$JAVA_CMD" >/dev/null 2>&1; then',
+      '  echo "[错误] 未找到可用的 Java。"',
+      '  echo "       请安装 JDK 25，并把 JAVA_HOME 指向 JDK 25 或将其 bin 目录加入 PATH。"',
+      '  exit 1',
+      'fi',
+      'JAVA_VER="$("$JAVA_CMD" -version 2>&1 | awk -F\'"\' \'/version/ {print $2; exit}\')"',
+      'if [ -z "$JAVA_VER" ]; then',
+      '  echo "[错误] 无法识别 Java 版本，请确认已安装 JDK 25。"',
+      '  exit 1',
+      'fi',
+      'JAVA_MAJOR="${JAVA_VER%%.*}"',
+      'JAVA_MAJOR="${JAVA_MAJOR%%-*}"',
+      'case "$JAVA_MAJOR" in',
+      '  \'\'|*[!0-9]*)',
+      '    echo "[错误] 无法识别 Java 版本：$JAVA_VER，本项目需要 JDK 25 或更高版本。"',
+      '    exit 1 ;;',
+      'esac',
+      'if [ "$JAVA_MAJOR" -lt 25 ]; then',
+      '  echo "[错误] 检测到 Java $JAVA_VER，本项目需要 JDK 25 或更高版本。"',
+      '  echo "       请安装 JDK 25，并把 JAVA_HOME 指向 JDK 25 或将其 bin 目录加入 PATH。"',
+      '  exit 1',
+      'fi',
+      'echo "      检测到 Java $JAVA_VER，满足要求。"',
+      'echo',
+      'echo "[2/3] 正在执行 Gradle 构建 ..."',
+      'echo "      首次构建需要联网下载 Gradle ' + GRADLE_VERSION + '、Loom ' + LOOM_VERSION + '、Minecraft ' + MC_VERSION + ' 与 Fabric API。"',
+      'echo "      可能需要几分钟，请耐心等待。"',
+      'echo',
+      'chmod +x ./gradlew 2>/dev/null || true',
+      'if ! ./gradlew build; then',
+      '  echo',
+      '  echo "[错误] Gradle 构建失败，请查看上方日志。"',
+      '  exit 1',
+      'fi',
+      'echo',
+      'echo "[3/3] 收集生成的模组 JAR ..."',
+      'JAR_NAME="' + jarName + '"',
+      'if [ ! -f "build/libs/$JAR_NAME" ]; then',
+      '  echo "[错误] 未找到 build/libs/$JAR_NAME，请查看上方日志。"',
+      '  exit 1',
+      'fi',
+      'mkdir -p output',
+      'cp -f "build/libs/$JAR_NAME" "output/$JAR_NAME"',
+      'echo',
+      'echo "============================================"',
+      'echo "  构建成功"',
+      'echo "  JAR 位置：$(pwd)/output/$JAR_NAME"',
+      'echo "  请将 JAR 与 Fabric API 放入 Minecraft ' + MC_VERSION + ' 的 mods 文件夹。"',
+      'echo "============================================"'
+    ].join('\n') + '\n';
+    add('build-jar.sh', buildSh);
+    add('build-jar.command', [
+      '#!/usr/bin/env sh',
+      'cd "$(dirname "$0")" || exit 1',
+      'exec sh ./build-jar.sh'
+    ].join('\n') + '\n');
+    add('.gitignore', 'build/\n.gradle/\nrun/\n.idea/\n*.iml\nout/\noutput/\n');
     add('README.md',
       '# ' + modName + '\n\n' +
       'Minecraft **' + MC_VERSION + '** / Fabric mod (Loader ' + LOADER_VERSION + ', Fabric API ' + FABRIC_API_VERSION + ').\n\n' +
-      '## 构建\n\n' +
-      '需要 JDK 25。\n\n' +
+      '## 一键构建 JAR（推荐）\n\n' +
+      '需要 **JDK 25**（`java` 在 PATH 中，或 `JAVA_HOME` 指向 JDK 25）。首次构建需要联网下载 Gradle ' + GRADLE_VERSION + '、Loom ' + LOOM_VERSION + '、Minecraft ' + MC_VERSION + ' 与 Fabric API，可能需要几分钟；依赖会缓存在本机，后续构建更快。\n\n' +
+      '- Windows：双击 `build-jar.bat`\n' +
+      '- macOS：双击 `build-jar.command`\n' +
+      '- macOS / Linux 终端：运行 `./build-jar.sh`\n\n' +
+      '脚本会检查 Java 版本并调用 Gradle 构建，成功后把可安装的 JAR 复制到 `output/' + jarName + '`。\n\n' +
+      '## 手动构建\n\n' +
       '- Windows: `gradlew.bat build`\n' +
       '- macOS / Linux: `./gradlew build`\n\n' +
-      '生成的模组位于 `build/libs/' + ns + '-' + modVersion + '.jar`，将其放入 `.minecraft/mods`（需安装 Fabric API）。\n');
+      '生成的模组位于 `build/libs/' + jarName + '`，将其放入 `.minecraft/mods`（需安装 Fabric API）。\n');
 
     // ---------------- fabric.mod.json
     var fmj = {
@@ -1923,7 +2095,7 @@
       var nameBytes = enc.encode(name);
       var crc = crc32(data);
       var flags = 0x0800;
-      var mode = name === 'gradlew' ? 0o100755 : 0o100644;
+      var mode = (name === 'gradlew' || name === 'build-jar.sh' || name === 'build-jar.command') ? 0o100755 : 0o100644;
       var external = ((mode << 16) >>> 0);
       entries.push({ nameBytes: nameBytes, crc: crc, size: data.length, offset: offset, external: external });
       out.u32(0x04034B50);

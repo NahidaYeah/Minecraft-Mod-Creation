@@ -390,7 +390,9 @@ body {
   line-height: 1.6;
 }
 .note b { color: var(--gold); font-weight: 600; }
+.note code { font-family: var(--font-pixel); font-size: 11px; color: #d5f0c5; background: #101215; padding: 0 4px; border: 1px solid #2c323a; }
 .note.green { box-shadow: inset 3px 0 0 var(--grass), inset 0 0 0 1px #343a43; }
+.note.gold { box-shadow: inset 3px 0 0 var(--gold), inset 0 0 0 1px #343a43; }
 
 .empty-state {
   display: flex;
