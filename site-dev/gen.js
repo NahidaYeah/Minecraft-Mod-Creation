@@ -3254,9 +3254,17 @@
             '        this.setSlotWidgets(widgets);\n' +
             '    }\n\n' +
             '    private static class CompactSlotWidget extends SlotWidget {\n' +
+            '        private ItemStack overrideStack;\n' +
+            '        private String overrideCount;\n\n' +
             '        CompactSlotWidget(Slot slot, Minecraft minecraft, int containerWidth, int leftPos, int topPos, SlotWidget.TooltipProvider tooltipProvider) {\n' +
             '            super(slot, minecraft, containerWidth, leftPos, topPos, tooltipProvider);\n' +
             '            this.setSize(COMPACT_SLOT_SIZE, COMPACT_SLOT_SIZE);\n' +
+            '        }\n\n' +
+            '        @Override\n' +
+            '        public void overrideItemToRender(ItemStack stack, String count) {\n' +
+            '            super.overrideItemToRender(stack, count);\n' +
+            '            this.overrideStack = stack;\n' +
+            '            this.overrideCount = count;\n' +
             '        }\n\n' +
             '        @Override\n' +
             '        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {\n' +
@@ -3266,13 +3274,16 @@
             '            int ix = this.getX() + 1;\n' +
             '            int iy = this.getY() + 1;\n' +
             '            this.drawCompactHighlight(graphics);\n' +
-            '            ItemStack stack = this.slot().getItem();\n' +
+            '            ItemStack stack = this.overrideStack != null ? this.overrideStack : this.slot().getItem();\n' +
             '            if (stack.isEmpty()) {\n' +
             '                Identifier icon = this.slot().getNoItemIcon();\n' +
             '                if (icon != null) {\n' +
             '                    graphics.blitSprite(GuiPipeline.TEXTURED, icon, ix, iy, COMPACT_ITEM_SIZE, COMPACT_ITEM_SIZE);\n' +
             '                }\n' +
             '                return;\n' +
+            '            }\n' +
+            '            if (this.overrideStack != null) {\n' +
+            '                graphics.fill(ix, iy, ix + COMPACT_ITEM_SIZE, iy + COMPACT_ITEM_SIZE, 0x80FFFFFF);\n' +
             '            }\n' +
             '            graphics.pose().pushMatrix();\n' +
             '            graphics.pose().translate((float) ix, (float) iy);\n' +
@@ -3284,8 +3295,8 @@
             '                graphics.fill(ix + 1, iy + COMPACT_ITEM_SIZE - 3, ix + COMPACT_ITEM_SIZE - 1, iy + COMPACT_ITEM_SIZE - 1, 0xFF000000);\n' +
             '                graphics.fill(ix + 1, iy + COMPACT_ITEM_SIZE - 3, ix + 1 + barWidth, iy + COMPACT_ITEM_SIZE - 2, ARGB.opaque(stack.getBarColor()));\n' +
             '            }\n' +
-            '            if (stack.getCount() != 1) {\n' +
-            '                String count = String.valueOf(stack.getCount());\n' +
+            '            if (stack.getCount() != 1 || this.overrideCount != null) {\n' +
+            '                String count = this.overrideCount != null ? this.overrideCount : String.valueOf(stack.getCount());\n' +
             '                graphics.text(this.minecraft.font, count, ix + COMPACT_ITEM_SIZE - this.minecraft.font.width(count), iy + COMPACT_ITEM_SIZE - 7, -1, true);\n' +
             '            }\n' +
             '        }\n\n' +
