@@ -11,6 +11,7 @@ const OUT_DIR = path.join(ROOT, 'site');
 
 const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
 const gen = fs.readFileSync(path.join(__dirname, 'gen.js'), 'utf8');
+const vanilla = fs.readFileSync(path.join(__dirname, 'vanilla-data.js'), 'utf8');
 const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
 const wrapper = {
   gradlew: fs.readFileSync(path.join(WRAP, 'gradlew'), 'utf8'),
@@ -47,6 +48,9 @@ ${css}
 <script>window.__WRAPPER__ = ${safeInline(JSON.stringify(wrapper))};</script>
 <script>
 ${safeInline(gen)}
+</script>
+<script>
+${safeInline(vanilla)}
 </script>
 <script>
 ${safeInline(app)}

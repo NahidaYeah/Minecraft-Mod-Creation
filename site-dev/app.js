@@ -6,17 +6,21 @@
   var keySeq = 1;
   function nk() { return 'k' + (keySeq++); }
 
-  var S = {
-    mod: { id: 'mymod', name: '我的模组', version: '1.0.0', package: 'com.example.mymod', authors: '', description: '用 Minecraft Mod Creation 生成的 Fabric 模组。', license: 'MIT', icon: null },
-    items: [], blocks: [], recipes: [], mobs: [],
-    container: null, redstone: null, crop: null, altar: null,
-    mixins: {
-      blockBreakSpeed: { enabled: false, multiplier: 2, blocks: [] },
-      itemMaxStack: { enabled: false, items: [] },
-      mobMaxHealth: { enabled: false, multiplier: 2, mobs: [] }
-    },
-    customModels: []
-  };
+  function defaultState() {
+    return {
+      mod: { id: 'mymod', name: '我的模组', version: '1.0.0', package: 'com.example.mymod', authors: '', description: '用 Minecraft Mod Creation 生成的 Fabric 模组。', license: 'MIT', icon: null },
+      items: [], blocks: [], recipes: [], mobs: [],
+      container: null, redstone: null, crop: null, altar: null,
+      mixins: {
+        blockBreakSpeed: { enabled: false, multiplier: 2, blocks: [] },
+        itemMaxStack: { enabled: false, items: [] },
+        mobMaxHealth: { enabled: false, multiplier: 2, mobs: [] }
+      },
+      customModels: []
+    };
+  }
+
+  var S = defaultState();
 
   var openCards = {};
   var selectedCraftCell = 0;
@@ -26,15 +30,52 @@
   var fileSearch = '';
   var lastNs = S.mod.id;
   var structureHooks = [];
-  var currentView = 'home';
+  var currentView = 'hub';
+  var lastSectionView = 'items';
   var editorStarted = false;
   var sectionEls = {};
   var homeScreenEl = null;
+  var hubScreenEl = null;
+  var hubProjectsEl = null;
+  var hubStatsEl = null;
   var shellEl = null;
   var homeFormEl = null;
   var homeErrorsEl = null;
   var homeCreateBtnEl = null;
   var topActionsEl = null;
+  var sidebarProjectEl = null;
+  var topSaveBtnEl = null;
+  var saveStatusTextEl = null;
+
+  // local persistence state
+  var currentUid = null;
+  var currentCreatedAt = 0;
+  var loadingProject = false;
+  var saveState = 'saved'; // saved | dirty | saving | error
+  var lastSavedAt = 0;
+  var editSeq = 0;
+  var autosaveTimer = null;
+  var projectSummaries = [];
+  var lastProjectToasts = 0;
+
+  // vanilla item index & icon atlas (generated from Minecraft 26.4 assets)
+  var VDB = window.VANILLA_DB || null;
+  var VANILLA_ATLAS = VDB && VDB.atlas ? VDB.atlas : '';
+  var VANILLA_CELL = (VDB && VDB.cell) || 32;
+  var VANILLA_COLS = (VDB && VDB.cols) || 48;
+  var VANILLA_ROWS = (VDB && VDB.rows) || 36;
+  var VANILLA_INDEX = {};
+  var VANILLA_SEARCH = [];
+  (function () {
+    if (!VDB || !Array.isArray(VDB.items)) return;
+    VDB.items.forEach(function (row, i) {
+      if (!row || !row[0]) return;
+      var nm = String(row[1] || row[0]);
+      VANILLA_INDEX[row[0]] = { i: i, name: nm };
+      VANILLA_SEARCH.push({ id: row[0], name: nm, lowName: nm.toLowerCase(), lowId: String(row[0]).toLowerCase() });
+    });
+    if (VANILLA_ATLAS) document.documentElement.style.setProperty('--vanilla-atlas', 'url("' + VANILLA_ATLAS + '")');
+  })();
 
   // ---------------------------------------------------------------- labels & reference data
   var ITEM_KINDS = [
@@ -470,13 +511,34 @@
     var seen = {};
     return list.filter(function (e) { if (seen[e.id]) return false; seen[e.id] = 1; return true; });
   }
+  function vanillaSpriteNode(id, size) {
+    var short = String(id || '').trim();
+    if (short.indexOf('minecraft:') === 0) short = short.slice(10);
+    var meta = VANILLA_INDEX[short];
+    if (!meta || !VANILLA_ATLAS) return null;
+    size = size || 32;
+    var scale = size / VANILLA_CELL;
+    var col = meta.i % VANILLA_COLS;
+    var row = Math.floor(meta.i / VANILLA_COLS);
+    var node = h('span', { class: 'vanilla-icon', 'aria-hidden': 'true' });
+    node.style.width = size + 'px';
+    node.style.height = size + 'px';
+    node.style.backgroundSize = (VANILLA_COLS * VANILLA_CELL * scale) + 'px ' + (VANILLA_ROWS * VANILLA_CELL * scale) + 'px';
+    node.style.backgroundPosition = (-(col * VANILLA_CELL * scale)) + 'px ' + (-(row * VANILLA_CELL * scale)) + 'px';
+    node.title = 'minecraft:' + short + ' · ' + meta.name;
+    return node;
+  }
   function lookupIngredient(id) {
     id = String(id || '').trim();
     if (!id) return null;
     var ours = ourEntries();
     for (var i = 0; i < ours.length; i++) if (ours[i].id === id) return { id: id, label: ours[i].label, upload: ours[i].upload, ours: true };
-    if (VANILLA_ITEMS[id]) return { id: id, label: VANILLA_ITEMS[id], upload: null, ours: false };
-    if (VANILLA_BLOCKS[id]) return { id: id, label: VANILLA_BLOCKS[id], upload: null, ours: false };
+    if (VANILLA_ITEMS[id]) return { id: id, label: VANILLA_ITEMS[id], upload: null, sprite: id.slice(10), ours: false };
+    if (VANILLA_BLOCKS[id]) return { id: id, label: VANILLA_BLOCKS[id], upload: null, sprite: id.slice(10), ours: false };
+    if (id.indexOf('minecraft:') === 0) {
+      var shortV = id.slice(10);
+      if (VANILLA_INDEX[shortV]) return { id: id, label: VANILLA_INDEX[shortV].name, upload: null, sprite: shortV, ours: false };
+    }
     var short = id.indexOf(':') >= 0 ? id.split(':')[1] : id;
     return { id: id, label: (id.indexOf(':') >= 0 ? (id.split(':')[0] === (S.mod.id || 'mymod') ? '模组物品 ' : '') : '') + short, upload: null, ours: false };
   }
@@ -487,16 +549,29 @@
   }
   function swatchNode(id, size) {
     var info = lookupIngredient(id);
-    var cls = 'ing-swatch';
-    var node = h('span', { class: cls });
+    var node = h('span', { class: 'ing-swatch' });
+    if (size) { node.style.width = size + 'px'; node.style.height = size + 'px'; }
     if (!info) { node.classList.add('empty'); return node; }
     if (info.upload) {
+      node.classList.add('has-upload');
       node.appendChild(h('img', { src: info.upload.url, alt: '' }));
+    } else if (info.sprite && VANILLA_INDEX[info.sprite]) {
+      var outer = size || 26;
+      node.classList.add('has-sprite');
+      var inner = Math.max(12, outer - 4);
+      var sp = vanillaSpriteNode('minecraft:' + info.sprite, inner);
+      if (sp) node.appendChild(sp);
+      else {
+        var hue = hashHue(info.id);
+        node.style.background = 'linear-gradient(135deg, hsl(' + hue + ',62%,52%), hsl(' + ((hue + 40) % 360) + ',60%,34%))';
+        var shortTxt = info.label.replace(/^.*\s/, '').replace(/[^\u4e00-\u9fa5a-zA-Z]/g, '').slice(0, 1) || info.id.slice(0, 2).toUpperCase();
+        node.textContent = shortTxt;
+      }
     } else {
-      var hue = hashHue(info.id);
-      node.style.background = 'linear-gradient(135deg, hsl(' + hue + ',62%,52%), hsl(' + ((hue + 40) % 360) + ',60%,34%))';
-      var short = info.label.replace(/^.*\s/, '').replace(/[^\u4e00-\u9fa5a-zA-Z]/g, '').slice(0, 1) || info.id.slice(0, 2).toUpperCase();
-      node.textContent = short;
+      var hue2 = hashHue(info.id);
+      node.style.background = 'linear-gradient(135deg, hsl(' + hue2 + ',62%,52%), hsl(' + ((hue2 + 40) % 360) + ',60%,34%))';
+      var short2 = info.label.replace(/^.*\s/, '').replace(/[^\u4e00-\u9fa5a-zA-Z]/g, '').slice(0, 1) || info.id.slice(0, 2).toUpperCase();
+      node.textContent = short2;
     }
     node.title = info.id + ' · ' + info.label;
     return node;
@@ -545,6 +620,159 @@
     if (S.crop) for (var si = 0; si < 4; si++) models.push('models/block/' + S.crop.id + '_stage' + si);
     S.mobs.forEach(function (m) { if (m.spawnEgg) models.push('models/item/' + m.id + '_spawn_egg'); });
     setDatalist('dl-models', models);
+  }
+
+  // ---------------------------------------------------------------- ingredient search (Chinese name / id -> vanilla & mod items)
+  var COMMON_VANILLA_IDS = [
+    'grass_block', 'dirt', 'stone', 'cobblestone', 'oak_planks', 'oak_log', 'stick', 'torch', 'crafting_table', 'furnace', 'chest',
+    'iron_ingot', 'gold_ingot', 'diamond', 'emerald', 'redstone', 'coal', 'charcoal', 'copper_ingot', 'netherite_ingot', 'amethyst_shard',
+    'iron_block', 'gold_block', 'diamond_block', 'glass', 'apple', 'bread', 'wheat', 'wheat_seeds', 'carrot', 'potato', 'sugar_cane',
+    'oak_slab', 'oak_stairs', 'iron_sword', 'diamond_sword', 'diamond_pickaxe', 'diamond_axe', 'bow', 'arrow', 'shield',
+    'book', 'paper', 'leather', 'feather', 'string', 'gunpowder', 'blaze_rod', 'ender_pearl', 'potion', 'golden_apple',
+    'redstone_torch', 'repeater', 'comparator', 'hopper', 'obsidian', 'netherrack', 'sand', 'gravel', 'white_wool', 'bucket'
+  ];
+
+  function scoreIngredientCandidate(c, rawQ, q, tokens) {
+    var nm = c.lowName, sid = c.lowId, fid = c.id.toLowerCase();
+    var score = -1;
+    if (nm === q || sid === q || fid === q) score = 1400;
+    else if (nm.indexOf(q) === 0) score = 1000 - Math.min(80, nm.length - q.length);
+    else if (sid.indexOf(q) === 0) score = 900 - Math.min(80, sid.length - q.length);
+    else if (nm.indexOf(q) >= 0) score = 760 - Math.min(60, nm.length - q.length);
+    else if (sid.indexOf(q) >= 0) score = 650 - Math.min(50, sid.length - q.length);
+    else if (fid.indexOf(rawQ) >= 0) score = 560 - Math.min(40, fid.length - rawQ.length);
+    if (score < 0 && tokens.length > 1) {
+      var hay = nm + ' ' + sid + ' ' + fid;
+      var ok = true;
+      for (var i = 0; i < tokens.length; i++) { if (hay.indexOf(tokens[i]) < 0) { ok = false; break; } }
+      if (ok) {
+        score = 340;
+        for (var j = 0; j < tokens.length; j++) score += nm.indexOf(tokens[j]) >= 0 ? 45 : 15;
+      }
+    }
+    if (score < 0) return -1;
+    if (c.ours) score += 18;
+    return score;
+  }
+
+  function ingredientSearchBox(opts) {
+    opts = opts || {};
+    var candidates = [];
+    ourEntries().forEach(function (e) {
+      var nm = String(e.label || e.id);
+      candidates.push({ id: e.id, short: e.id, name: nm, lowName: nm.toLowerCase(), lowId: e.id.toLowerCase(), ours: true });
+    });
+    VANILLA_SEARCH.forEach(function (v) {
+      candidates.push({ id: 'minecraft:' + v.id, short: v.id, name: v.name, lowName: v.lowName, lowId: v.lowId, ours: false });
+    });
+    var commonIds = [];
+    var seenCommon = {};
+    COMMON_VANILLA_IDS.forEach(function (sid) {
+      if (VANILLA_INDEX[sid] && !seenCommon[sid]) { seenCommon[sid] = 1; commonIds.push('minecraft:' + sid); }
+    });
+    var activeId = '';
+    var lastMatches = [];
+    var resultButtons = {};
+
+    var input = h('input', { type: 'text', placeholder: '搜索中文名或物品 ID，例如：钻石、木板、红石、diamond_sword…', spellcheck: 'false', autocomplete: 'off' });
+    var info = h('div', { class: 'item-search-info' });
+    var resultsEl = h('div', { class: 'item-results', role: 'listbox' });
+    var clearBtn = h('button', { class: 'btn tiny ghost', type: 'button', text: '清空', title: '清空搜索词' });
+    var bar = h('div', { class: 'item-search-bar' },
+      h('span', { class: 'search-glyph', text: 'ID' }),
+      input, clearBtn);
+
+    function highlight() {
+      Object.keys(resultButtons).forEach(function (id) {
+        resultButtons[id].classList.toggle('active', id === activeId);
+      });
+    }
+
+    function pick(c) {
+      activeId = c.id;
+      highlight();
+      if (opts.onPick) opts.onPick(c.id);
+    }
+
+    function renderResults() {
+      var rawQ = String(input.value || '').trim().toLowerCase();
+      var q = rawQ.replace(/^minecraft:/, '').trim();
+      var tokens = rawQ.split(/\s+/).filter(Boolean).map(function (t) { return t.replace(/^minecraft:/, ''); }).filter(Boolean);
+      var matched = [];
+      if (!q) {
+        candidates.forEach(function (c) { if (c.ours) matched.push(c); });
+        var byId = {};
+        candidates.forEach(function (c) { byId[c.id] = c; });
+        commonIds.forEach(function (id) { if (byId[id]) matched.push(byId[id]); });
+      } else {
+        var scored = [];
+        for (var i = 0; i < candidates.length; i++) {
+          var c = candidates[i];
+          var sc = scoreIngredientCandidate(c, rawQ, q, tokens);
+          if (sc >= 0) scored.push({ c: c, score: sc });
+        }
+        scored.sort(function (a, b) {
+          if (b.score !== a.score) return b.score - a.score;
+          if (a.c.ours !== b.c.ours) return a.c.ours ? -1 : 1;
+          if (a.c.name.length !== b.c.name.length) return a.c.name.length - b.c.name.length;
+          return a.c.id < b.c.id ? -1 : (a.c.id > b.c.id ? 1 : 0);
+        });
+        matched = scored.map(function (x) { return x.c; });
+      }
+      var total = matched.length;
+      lastMatches = matched.slice(0, 72);
+      resultButtons = {};
+      resultsEl.replaceChildren();
+      if (!total) {
+        info.textContent = '没有找到匹配「' + input.value.trim() + '」的物品，试试中文名或英文 ID（可带 minecraft: 前缀）。';
+        resultsEl.appendChild(h('div', { class: 'item-search-empty', text: '未找到物品，可检查拼写或直接在网格上方输入完整 ID。' }));
+        return;
+      }
+      if (!q) {
+        info.textContent = '常用材料（本模组物品优先）· 已收录 ' + VANILLA_SEARCH.length + ' 个原版物品，可直接用中文名搜索。';
+      } else {
+        info.textContent = '找到 ' + total + ' 项' + (total > lastMatches.length ? '，显示前 ' + lastMatches.length + ' 项（输入更精确的关键词缩小范围）' : '') + ' · 点击结果填入当前选中格';
+      }
+      lastMatches.forEach(function (c) {
+        var b = h('button', { class: 'item-result' + (c.id === activeId ? ' active' : ''), type: 'button', title: c.id + ' · ' + c.name });
+        b.dataset.id = c.id;
+        b.setAttribute('role', 'option');
+        b.appendChild(swatchNode(c.id, 32));
+        b.appendChild(h('span', { class: 'item-result-text' },
+          h('span', { class: 'item-result-name' }, c.name, c.ours ? h('span', { class: 'item-ours', text: '本模组' }) : null),
+          h('span', { class: 'item-result-id', text: c.id })));
+        b.appendChild(h('span', { class: 'item-result-plus', text: '+' }));
+        b.addEventListener('click', function () { pick(c); });
+        resultButtons[c.id] = b;
+        resultsEl.appendChild(b);
+      });
+    }
+
+    input.addEventListener('input', renderResults);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (lastMatches && lastMatches.length) pick(lastMatches[0]);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        input.value = '';
+        renderResults();
+      }
+    });
+    clearBtn.addEventListener('click', function () {
+      input.value = '';
+      renderResults();
+      input.focus();
+    });
+
+    var wrap = h('div', { class: 'item-search' }, bar, info, resultsEl);
+    renderResults();
+    return {
+      el: wrap,
+      input: input,
+      setActive: function (id) { activeId = String(id || '').trim(); highlight(); },
+      refresh: renderResults
+    };
   }
 
   // ---------------------------------------------------------------- state -> generator config
@@ -1011,7 +1239,7 @@
 
       var activeLabel = h('span', { class: 'lbl', text: '当前格 (1,1)' });
       var activeCurrent = h('span', { class: 'ing-current' });
-      var activeInput = h('input', { type: 'text', list: 'dl-items', placeholder: '输入材料 ID，如 minecraft:stick 或 modid:ruby', spellcheck: 'false', autocomplete: 'off' });
+      var activeInput = h('input', { type: 'text', list: 'dl-items', placeholder: '直接输入完整材料 ID，如 minecraft:stick 或 rubymod:ruby', spellcheck: 'false', autocomplete: 'off' });
       activeInput.addEventListener('input', function () {
         r.cells[selectedCraftCell] = activeInput.value;
         paintCells();
@@ -1022,21 +1250,15 @@
         h('button', { class: 'btn tiny ghost', type: 'button', text: '清空当前格', onclick: function () { r.cells[selectedCraftCell] = ''; syncActive(); paintCells(); schedulePreview(); } }),
         h('button', { class: 'btn tiny danger', type: 'button', text: '清空全部', onclick: function () { r.cells = ['', '', '', '', '', '', '', '', '']; syncActive(); paintCells(); schedulePreview(); } }));
 
-      var paletteData = [];
-      ourEntries().forEach(function (e) { paletteData.push({ id: e.id, label: e.label + '（本模组）' }); });
-      Object.keys(VANILLA_ITEMS).slice(0, 18).forEach(function (id) { paletteData.push({ id: id, label: VANILLA_ITEMS[id] }); });
-      var paletteBtns = {};
-      var palette = h('div', { class: 'palette' });
-      paletteData.forEach(function (p) {
-        var b = h('button', { class: 'pal-btn', type: 'button', title: p.id, onclick: function () {
-          r.cells[selectedCraftCell] = p.id;
+      var searchBox = ingredientSearchBox({
+        onPick: function (id) {
+          r.cells[selectedCraftCell] = id;
           syncActive();
           paintCells();
           schedulePreview();
-        } }, swatchNode(p.id), h('span', { text: p.label }));
-        paletteBtns[p.id] = b;
-        palette.appendChild(b);
+        }
       });
+      searchBox.setActive(r.cells[selectedCraftCell] || '');
 
       var patternEl = h('div', { class: 'pattern-preview' });
 
@@ -1046,7 +1268,7 @@
         activeCurrent.replaceChildren();
         var val = r.cells[selectedCraftCell] || '';
         if (val.trim()) {
-          activeCurrent.appendChild(swatchNode(val));
+          activeCurrent.appendChild(swatchNode(val, 24));
           activeCurrent.appendChild(h('span', { text: val }));
         } else {
           activeCurrent.appendChild(swatchNode('', 18));
@@ -1057,7 +1279,7 @@
       function paintResult() {
         var val = String(r.result.id || '').trim();
         resultCell.replaceChildren();
-        if (val) resultCell.appendChild(swatchNode(val));
+        if (val) resultCell.appendChild(swatchNode(val, 44));
         resultCount.textContent = '× ' + numOr(r.result.count, 1);
         resultLabel.textContent = val ? (lookupIngredient(val) || { label: val }).label : '产物（未设置）';
       }
@@ -1070,15 +1292,15 @@
           cell.replaceChildren();
           var val = r.cells[i];
           if (val && val.trim()) {
-            cell.appendChild(swatchNode(val));
+            cell.appendChild(swatchNode(val, 44));
             cell.appendChild(h('span', { class: 'cell-symbol', text: d.symbols[val] || '?' }));
           }
         }
-        Object.keys(paletteBtns).forEach(function (k) { paletteBtns[k].classList.toggle('active', k === (r.cells[selectedCraftCell] || '')); });
+        searchBox.setActive(r.cells[selectedCraftCell] || '');
         paintResult();
         patternEl.replaceChildren();
         if (!d.pattern.length) {
-          patternEl.appendChild(h('span', { text: '尚未放置材料 · 选中格子后输入材料 ID，或点击下方材料快速填充' }));
+          patternEl.appendChild(h('span', { text: '尚未放置材料 · 选中格子后在下方搜索中文名 / 物品 ID，点击结果即可填入' }));
         } else {
           patternEl.appendChild(h('b', { text: 'pattern  ' }));
           patternEl.appendChild(document.createTextNode(JSON.stringify(d.pattern)));
@@ -1092,11 +1314,11 @@
         }
       }
 
-      body.appendChild(h('div', { class: 'subhead', text: '合成网格（点击格子后在下方输入材料，右键清除）' }));
+      body.appendChild(h('div', { class: 'subhead', text: '合成网格（点击格子后在下方输入或搜索材料，右键清除）' }));
       body.appendChild(craftWrap);
       body.appendChild(activeBar);
-      body.appendChild(h('div', { class: 'subhead', text: '快速选择材料' }));
-      body.appendChild(palette);
+      body.appendChild(h('div', { class: 'subhead', text: '物品 ID 查询（支持中文名搜索；点击结果填入当前选中格）' }));
+      body.appendChild(searchBox.el);
       body.appendChild(patternEl);
       syncActive();
       paintCells();
@@ -1536,7 +1758,7 @@
         var exist = cfg.items.filter(function (it) { return it.item === p.item; })[0];
         if (exist) { exist.max = p.max; } else { cfg.items.push({ item: p.item, max: p.max }); }
         paint(); schedulePreview();
-      } }, swatchNode(p.item), h('span', { text: p.label + ' → ' + p.max })));
+      } }, swatchNode(p.item, 20), h('span', { text: p.label + ' → ' + p.max })));
     });
     wrap.appendChild(h('div', { class: 'subhead', text: '常见物品（点击添加 / 设为建议值）' }));
     wrap.appendChild(palette);
@@ -1657,7 +1879,11 @@
     return wrapperCache;
   }
 
-  var schedulePreview = debounce(function () { runPreview(); }, 200);
+  var runPreviewDebounced = debounce(function () { runPreview(); }, 200);
+  function schedulePreview() {
+    markDirtyForAutosave();
+    runPreviewDebounced();
+  }
 
   function updateDatalistsAndPreviewCallbacks() {}
 
@@ -1900,6 +2126,490 @@
     }
   }
 
+  // ---------------------------------------------------------------- local persistence (IndexedDB + localStorage fallback)
+  var DB_NAME = 'minecraft-mod-creation';
+  var DB_VERSION = 1;
+  var dbPromise = null;
+  var storageMode = 'idb';
+  var hubLoaded = false;
+
+  function openDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise(function (resolve) {
+      try {
+        if (!window.indexedDB) { resolve(null); return; }
+        var req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'uid' });
+          if (!db.objectStoreNames.contains('summaries')) db.createObjectStore('summaries', { keyPath: 'uid' });
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { resolve(null); };
+        req.onblocked = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+    return dbPromise;
+  }
+  function idbPut(rec, summary) {
+    return openDb().then(function (db) {
+      if (!db) return Promise.reject(new Error('IndexedDB 不可用'));
+      return new Promise(function (resolve, reject) {
+        try {
+          var tx = db.transaction(['projects', 'summaries'], 'readwrite');
+          tx.objectStore('projects').put(rec);
+          tx.objectStore('summaries').put(summary);
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { reject(tx.error || new Error('IndexedDB 写入失败')); };
+          tx.onabort = function () { reject(tx.error || new Error('IndexedDB 写入中止')); };
+        } catch (e) { reject(e); }
+      });
+    });
+  }
+  function idbGet(uid) {
+    return openDb().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (resolve, reject) {
+        try {
+          var tx = db.transaction(['projects'], 'readonly');
+          var req = tx.objectStore('projects').get(uid);
+          req.onsuccess = function () { resolve(req.result || null); };
+          req.onerror = function () { reject(req.error || new Error('IndexedDB 读取失败')); };
+        } catch (e) { reject(e); }
+      });
+    });
+  }
+  function idbListSummaries() {
+    return openDb().then(function (db) {
+      if (!db) return [];
+      return new Promise(function (resolve, reject) {
+        try {
+          var tx = db.transaction(['summaries'], 'readonly');
+          var req = tx.objectStore('summaries').getAll();
+          req.onsuccess = function () { resolve(req.result || []); };
+          req.onerror = function () { reject(req.error || new Error('IndexedDB 读取失败')); };
+        } catch (e) { reject(e); }
+      });
+    });
+  }
+  function idbDelete(uid) {
+    return openDb().then(function (db) {
+      if (!db) return false;
+      return new Promise(function (resolve, reject) {
+        try {
+          var tx = db.transaction(['projects', 'summaries'], 'readwrite');
+          tx.objectStore('projects').delete(uid);
+          tx.objectStore('summaries').delete(uid);
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { reject(tx.error || new Error('IndexedDB 删除失败')); };
+          tx.onabort = function () { reject(tx.error || new Error('IndexedDB 删除中止')); };
+        } catch (e) { reject(e); }
+      });
+    });
+  }
+
+  function lsGetJson(key) {
+    try { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+  function lsSetJson(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; }
+  }
+  function lsDel(key) { try { localStorage.removeItem(key); } catch (e) {} }
+  function lsKeyFor(uid) { return 'mcr:proj:' + uid; }
+  function lsSumKeyFor(uid) { return 'mcr:sum:' + uid; }
+  function lsPendKeyFor(uid) { return 'mcr:pend:' + uid; }
+  function lsPendSumKeyFor(uid) { return 'mcr:pendsum:' + uid; }
+
+  function lsListSummaries() {
+    var out = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k) continue;
+        if (k.indexOf('mcr:sum:') === 0 || k.indexOf('mcr:pendsum:') === 0) {
+          var s = lsGetJson(k);
+          if (s && s.uid) out.push(s);
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+  function lsGetRecord(uid) {
+    var main = lsGetJson(lsKeyFor(uid));
+    var pend = lsGetJson(lsPendKeyFor(uid));
+    if (main && pend) return (pend.updatedAt || 0) > (main.updatedAt || 0) ? pend : main;
+    return pend || main;
+  }
+  function lsPutMain(rec, summary) {
+    var ok1 = lsSetJson(lsKeyFor(rec.uid), rec);
+    var ok2 = lsSetJson(lsSumKeyFor(rec.uid), summary);
+    return ok1 && ok2;
+  }
+  function mergeSummaries() {
+    var map = {};
+    Array.prototype.slice.call(arguments).forEach(function (list) {
+      (list || []).forEach(function (s) {
+        if (!s || !s.uid) return;
+        if (!map[s.uid] || (s.updatedAt || 0) > (map[s.uid].updatedAt || 0)) map[s.uid] = s;
+      });
+    });
+    return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+  }
+  function listStoredSummaries() {
+    return idbListSummaries().catch(function () { return []; }).then(function (idbList) {
+      var list = mergeSummaries(idbList || [], lsListSummaries());
+      try {
+        var last = localStorage.getItem('mcr:last-uid');
+        list.forEach(function (s) { s._last = (s.uid === last); });
+      } catch (e) {}
+      return list;
+    });
+  }
+  function loadStoredRecord(uid) {
+    return idbGet(uid).catch(function () { return null; }).then(function (rec) {
+      var lsRec = lsGetRecord(uid);
+      var idbRec = rec && rec.data ? rec : null;
+      if (lsRec && lsRec.data && (!idbRec || (lsRec.updatedAt || 0) > (idbRec.updatedAt || 0))) return lsRec;
+      return idbRec;
+    });
+  }
+  function saveStoredRecord(rec, summary) {
+    return idbPut(rec, summary).then(function () {
+      storageMode = 'idb';
+      try { localStorage.setItem('mcr:last-uid', rec.uid); } catch (e) {}
+      lsSetJson(lsSumKeyFor(rec.uid), summary);
+      lsDel(lsPendKeyFor(rec.uid)); lsDel(lsPendSumKeyFor(rec.uid)); lsDel(lsKeyFor(rec.uid));
+      return true;
+    }, function (err) {
+      storageMode = 'ls';
+      if (lsPutMain(rec, summary)) {
+        try { localStorage.setItem('mcr:last-uid', rec.uid); } catch (e) {}
+        lsDel(lsPendKeyFor(rec.uid)); lsDel(lsPendSumKeyFor(rec.uid));
+        return true;
+      }
+      throw new Error('浏览器本地存储不可用或空间不足' + (err && err.message ? '（' + err.message + '）' : ''));
+    });
+  }
+  function deleteStoredRecord(uid) {
+    lsDel(lsKeyFor(uid)); lsDel(lsSumKeyFor(uid)); lsDel(lsPendKeyFor(uid)); lsDel(lsPendSumKeyFor(uid));
+    try { if (localStorage.getItem('mcr:last-uid') === uid) localStorage.removeItem('mcr:last-uid'); } catch (e) {}
+    return idbDelete(uid).catch(function () { return false; });
+  }
+
+  function bytesToBase64(bytes) {
+    var chunk = 0x8000, parts = [];
+    for (var i = 0; i < bytes.length; i += chunk) {
+      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, Math.min(bytes.length, i + chunk))));
+    }
+    return btoa(parts.join(''));
+  }
+  function serializeUpload(up) {
+    if (!up) return null;
+    var b64 = '';
+    try {
+      if (up.bytes && up.bytes.length) b64 = bytesToBase64(up.bytes);
+      else if (typeof up.url === 'string' && up.url.indexOf('data:') === 0) b64 = up.url.split(',')[1] || '';
+    } catch (e) { b64 = ''; }
+    return { name: up.name || 'texture.png', b64: b64, width: up.width || 0, height: up.height || 0, square: up.square !== false, warn: up.warn || '' };
+  }
+  function deserializeUpload(obj) {
+    if (!obj) return null;
+    var bytes;
+    try { bytes = bytesFromBase64(obj.b64 || ''); } catch (e) { bytes = new Uint8Array(0); }
+    var url = '';
+    try { url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' })); }
+    catch (e2) { url = obj.b64 ? 'data:image/png;base64,' + obj.b64 : ''; }
+    return { name: obj.name || 'texture.png', bytes: bytes, url: url, width: obj.width || 0, height: obj.height || 0, square: obj.square !== false, warn: obj.warn || '' };
+  }
+  function isUploadLike(v) {
+    return !!(v && typeof v === 'object' && !Array.isArray(v) && v.bytes && v.url && typeof v.name === 'string');
+  }
+  function cloneWithUploads(v) {
+    if (v === null || v === undefined) return v;
+    if (Array.isArray(v)) return v.map(cloneWithUploads);
+    if (typeof v === 'object') {
+      if (isUploadLike(v)) return { __upload: serializeUpload(v) };
+      var out = {};
+      Object.keys(v).forEach(function (k) {
+        if (k === '_key') return;
+        out[k] = cloneWithUploads(v[k]);
+      });
+      return out;
+    }
+    return v;
+  }
+  function restoreUploads(v) {
+    if (Array.isArray(v)) return v.map(restoreUploads);
+    if (v && typeof v === 'object') {
+      if (v.__upload) return deserializeUpload(v.__upload);
+      var out = {};
+      Object.keys(v).forEach(function (k) { if (k !== '_key') out[k] = restoreUploads(v[k]); });
+      return out;
+    }
+    return v;
+  }
+  function serializeStateData() {
+    return {
+      mod: cloneWithUploads(S.mod),
+      items: cloneWithUploads(S.items),
+      blocks: cloneWithUploads(S.blocks),
+      recipes: cloneWithUploads(S.recipes),
+      mobs: cloneWithUploads(S.mobs),
+      container: cloneWithUploads(S.container),
+      redstone: cloneWithUploads(S.redstone),
+      crop: cloneWithUploads(S.crop),
+      altar: cloneWithUploads(S.altar),
+      mixins: cloneWithUploads(S.mixins),
+      customModels: cloneWithUploads(S.customModels),
+      lastNs: lastNs,
+      lastAutoPkg: lastAutoPkg
+    };
+  }
+  function applyStateData(data) {
+    data = data || {};
+    var dm = defaultState();
+    var mod = restoreUploads(data.mod) || {};
+    S.mod = {
+      id: mod.id !== undefined ? mod.id : dm.mod.id,
+      name: mod.name !== undefined ? mod.name : dm.mod.name,
+      version: mod.version !== undefined ? mod.version : dm.mod.version,
+      package: mod.package !== undefined ? mod.package : dm.mod.package,
+      authors: mod.authors !== undefined ? mod.authors : dm.mod.authors,
+      description: mod.description !== undefined ? mod.description : dm.mod.description,
+      license: mod.license !== undefined ? mod.license : dm.mod.license,
+      icon: mod.icon || null
+    };
+    S.items = (restoreUploads(data.items) || []).map(function (x) { x._key = nk(); return x; });
+    S.blocks = (restoreUploads(data.blocks) || []).map(function (x) { x._key = nk(); return x; });
+    S.recipes = (restoreUploads(data.recipes) || []).map(function (x) { x._key = nk(); return x; });
+    S.mobs = (restoreUploads(data.mobs) || []).map(function (x) { x._key = nk(); return x; });
+    S.container = restoreUploads(data.container) || null;
+    S.redstone = restoreUploads(data.redstone) || null;
+    S.crop = restoreUploads(data.crop) || null;
+    S.altar = restoreUploads(data.altar) || null;
+    var mx = restoreUploads(data.mixins) || {};
+    var mbb = mx.blockBreakSpeed || {}, mis = mx.itemMaxStack || {}, mmh = mx.mobMaxHealth || {};
+    S.mixins = {
+      blockBreakSpeed: { enabled: !!mbb.enabled, multiplier: mbb.multiplier !== undefined ? mbb.multiplier : 2, blocks: Array.isArray(mbb.blocks) ? mbb.blocks : [] },
+      itemMaxStack: { enabled: !!mis.enabled, items: Array.isArray(mis.items) ? mis.items : [] },
+      mobMaxHealth: { enabled: !!mmh.enabled, multiplier: mmh.multiplier !== undefined ? mmh.multiplier : 2, mobs: Array.isArray(mmh.mobs) ? mmh.mobs : [] }
+    };
+    S.customModels = (restoreUploads(data.customModels) || []).map(function (x) { x._key = nk(); return x; });
+    lastNs = data.lastNs || S.mod.id || 'mymod';
+    lastAutoPkg = data.lastAutoPkg !== undefined ? data.lastAutoPkg : ('com.example.' + sanitizeId(S.mod.id || 'mymod'));
+  }
+  function revokeStateUrls() {
+    var urls = {};
+    function walk(v) {
+      if (!v || typeof v !== 'object') return;
+      if (isUploadLike(v)) {
+        if (typeof v.url === 'string' && v.url.indexOf('blob:') === 0) urls[v.url] = 1;
+        return;
+      }
+      if (Array.isArray(v)) { v.forEach(walk); return; }
+      Object.keys(v).forEach(function (k) { if (k !== '_key') walk(v[k]); });
+    }
+    walk(S);
+    Object.keys(urls).forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
+  }
+  function newUid() {
+    return 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  }
+  function makeProjectSummary(updatedAt) {
+    var icon = null;
+    try { icon = serializeUpload(S.mod.icon); } catch (e) { icon = null; }
+    var view = (currentView && sectionEls[currentView]) ? currentView : (lastSectionView || 'items');
+    return {
+      uid: currentUid, createdAt: currentCreatedAt || updatedAt || Date.now(), updatedAt: updatedAt || Date.now(),
+      modId: String(S.mod.id || '').trim() || 'mymod',
+      modName: String(S.mod.name || '').trim() || '未命名模组',
+      modVersion: String(S.mod.version || '').trim() || '1.0.0',
+      modDesc: String(S.mod.description || '').slice(0, 180),
+      icon: icon,
+      counts: { items: S.items.length, blocks: S.blocks.length, recipes: S.recipes.length, mobs: S.mobs.length, special: specialCount(), mixins: enabledMixinCount(), models: S.customModels.length },
+      errors: (lastErrors || []).length,
+      lastView: view
+    };
+  }
+  function buildProjectRecord() {
+    var ts = Date.now();
+    var view = (currentView && sectionEls[currentView]) ? currentView : (lastSectionView || 'items');
+    var rec = { uid: currentUid, v: 1, createdAt: currentCreatedAt || ts, updatedAt: ts, lastView: view, data: serializeStateData() };
+    var summary = makeProjectSummary(ts);
+    summary.createdAt = rec.createdAt;
+    summary.lastView = view;
+    return { rec: rec, summary: summary };
+  }
+  function writePendingRecord(rec, summary) {
+    try {
+      if (lsSetJson(lsPendKeyFor(rec.uid), rec)) lsSetJson(lsPendSumKeyFor(rec.uid), summary);
+    } catch (e) {}
+  }
+  function flushStateToPending() {
+    if (loadingProject || !editorStarted || !currentUid) return;
+    if (currentView === 'hub' || currentView === 'new') return;
+    try {
+      var built = buildProjectRecord();
+      writePendingRecord(built.rec, built.summary);
+    } catch (e) {}
+  }
+  function resetState() {
+    if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
+    editSeq = 0;
+    revokeStateUrls();
+    var d = defaultState();
+    S.mod = d.mod; S.items = d.items; S.blocks = d.blocks; S.recipes = d.recipes; S.mobs = d.mobs;
+    S.container = d.container; S.redstone = d.redstone; S.crop = d.crop; S.altar = d.altar;
+    S.mixins = d.mixins; S.customModels = d.customModels;
+    currentUid = null; currentCreatedAt = 0; editorStarted = false;
+    lastNs = S.mod.id;
+    lastAutoPkg = 'com.example.' + sanitizeId(S.mod.id || 'mymod');
+    selectedCraftCell = 0; previewPath = null; fileSearch = ''; openCards = {};
+    lastSectionView = 'items';
+    lastErrors = []; lastFiles = null; lastSavedAt = 0; saveState = 'saved';
+    var searchEl = document.querySelector('.file-search');
+    if (searchEl) searchEl.value = '';
+    if (typeof pv !== 'undefined' && pv && pv.cmdText) pv.cmdText.textContent = '';
+  }
+
+  function fmtTime(ts) {
+    if (!ts) return '';
+    var d = new Date(ts), now = new Date();
+    function p(n) { return n < 10 ? '0' + n : '' + n; }
+    var hm = p(d.getHours()) + ':' + p(d.getMinutes());
+    if (d.toDateString() === now.toDateString()) return '今天 ' + hm;
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + hm;
+  }
+  function fmtClock(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    function p(n) { return n < 10 ? '0' + n : '' + n; }
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function getLastUid() {
+    try { return localStorage.getItem('mcr:last-uid') || ''; } catch (e) { return ''; }
+  }
+  function saveStatusLabel() {
+    if (saveState === 'saving') return '正在保存…';
+    if (saveState === 'dirty') return '有未保存的更改，即将自动保存…';
+    if (saveState === 'error') return '保存失败 · 请点击顶部保存重试';
+    if (lastSavedAt) return '已保存到本浏览器 · ' + fmtClock(lastSavedAt);
+    return '已保存到本浏览器';
+  }
+  function updateSaveUI() {
+    if (saveStatusTextEl) {
+      saveStatusTextEl.textContent = saveStatusLabel();
+      saveStatusTextEl.className = 'side-save-state ' + saveState;
+    }
+    if (topSaveBtnEl) {
+      topSaveBtnEl.classList.toggle('saving', saveState === 'saving');
+      topSaveBtnEl.classList.toggle('dirty', saveState === 'dirty');
+      topSaveBtnEl.classList.toggle('error', saveState === 'error');
+      topSaveBtnEl.title = saveStatusLabel() + '（Ctrl+S 保存）';
+      topSaveBtnEl.textContent = saveState === 'saving' ? '保存中…' : '保存';
+    }
+  }
+  function setSaveState(st) {
+    saveState = st;
+    updateSaveUI();
+  }
+  function updateSidebarProject() {
+    if (!sidebarProjectEl) return;
+    sidebarProjectEl.replaceChildren();
+    var iconBox = h('div', { class: 'side-proj-icon' });
+    if (S.mod.icon && S.mod.icon.url) iconBox.appendChild(h('img', { src: S.mod.icon.url, alt: '' }));
+    else {
+      var sp = vanillaSpriteNode('minecraft:grass_block', 32);
+      if (sp) iconBox.appendChild(sp);
+      else iconBox.textContent = 'M';
+    }
+    var name = String(S.mod.name || '未命名模组').trim() || '未命名模组';
+    var id = String(S.mod.id || 'mymod').trim() || 'mymod';
+    var ver = String(S.mod.version || '1.0.0').trim() || '1.0.0';
+    saveStatusTextEl = h('div', { class: 'side-save-state ' + saveState, id: 'sideSaveState', text: saveStatusLabel() });
+    sidebarProjectEl.appendChild(h('div', { class: 'side-proj-top' }, iconBox,
+      h('div', { class: 'side-proj-info' },
+        h('div', { class: 'side-proj-name', title: name, text: name }),
+        h('div', { class: 'side-proj-meta', text: id + ' · v' + ver }))));
+    sidebarProjectEl.appendChild(saveStatusTextEl);
+    updateSaveUI();
+  }
+  function updateSidebarProjectMeta() {
+    if (!sidebarProjectEl) { updateSaveUI(); return; }
+    var name = String(S.mod.name || '未命名模组').trim() || '未命名模组';
+    var id = String(S.mod.id || 'mymod').trim() || 'mymod';
+    var ver = String(S.mod.version || '1.0.0').trim() || '1.0.0';
+    var nameEl = sidebarProjectEl.querySelector('.side-proj-name');
+    var metaEl = sidebarProjectEl.querySelector('.side-proj-meta');
+    if (nameEl) { nameEl.textContent = name; nameEl.title = name; }
+    if (metaEl) metaEl.textContent = id + ' · v' + ver;
+    updateSaveUI();
+  }
+
+  function markDirtyForAutosave() {
+    if (loadingProject || !editorStarted || !currentUid) return;
+    if (currentView === 'hub' || currentView === 'new') return;
+    editSeq++;
+    setSaveState('dirty');
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(function () {
+      autosaveTimer = null;
+      saveCurrentProject({ silent: true });
+    }, 480);
+  }
+  function saveCurrentProject(opts) {
+    opts = opts || {};
+    if (loadingProject || !editorStarted || !currentUid) return Promise.resolve(false);
+    if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
+    var mySeq = editSeq;
+    var built = buildProjectRecord();
+    projectSummaries = mergeSummaries([built.summary], projectSummaries);
+    writePendingRecord(built.rec, built.summary);
+    setSaveState('saving');
+    return saveStoredRecord(built.rec, built.summary).then(function () {
+      if (currentUid === built.rec.uid) {
+        lastSavedAt = built.rec.updatedAt;
+        if (editSeq === mySeq) setSaveState('saved');
+        else updateSaveUI();
+      }
+      if (opts.toast) toast('已保存到本浏览器（刷新后仍可继续编辑）', 'gold');
+      if (currentView === 'hub') renderHubProjects();
+      return true;
+    }, function (err) {
+      if (currentUid === built.rec.uid) setSaveState('error');
+      var msg = '保存失败：' + (err && err.message ? err.message : err);
+      if (!opts.silent || opts.toast) toast(msg, 'error');
+      return false;
+    });
+  }
+  function manualSave() {
+    if (!editorStarted || !currentUid) { toast('请先创建或打开一个模组', 'gold'); return; }
+    runPreview();
+    saveCurrentProject({ toast: true });
+  }
+  function confirmDialog(opts) {
+    opts = opts || {};
+    return new Promise(function (resolve) {
+      var overlay = h('div', { class: 'modal-overlay', role: 'dialog', 'aria-modal': 'true' });
+      function close(result) {
+        document.removeEventListener('keydown', onKey);
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        resolve(result);
+      }
+      function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); close(false); } }
+      var cancelBtn = h('button', { class: 'btn ghost', type: 'button', text: opts.cancelText || '取消', onclick: function () { close(false); } });
+      var okBtn = h('button', { class: 'btn ' + (opts.danger ? 'danger-solid' : 'primary'), type: 'button', text: opts.confirmText || '确定', onclick: function () { close(true); } });
+      overlay.appendChild(h('div', { class: 'modal-panel' },
+        h('div', { class: 'modal-title' }, h('span', { class: 'modal-glyph', text: opts.danger ? '!' : '?' }), h('span', { text: opts.title || '确认操作' })),
+        opts.message ? h('p', { class: 'modal-message', text: opts.message }) : null,
+        h('div', { class: 'modal-actions' }, cancelBtn, okBtn)));
+      overlay.addEventListener('click', function (e) { if (e.target === overlay) close(false); });
+      document.addEventListener('keydown', onKey);
+      document.body.appendChild(overlay);
+      setTimeout(function () { try { okBtn.focus(); } catch (e) {} }, 0);
+    });
+  }
+
   // ---------------------------------------------------------------- info / version / export sections
   var infoBodyEl = null;
   var lastAutoPkg = 'com.example.mymod';
@@ -1926,6 +2636,7 @@
         pkgInput.value = auto;
         lastAutoPkg = auto;
       }
+      updateSidebarProjectMeta();
       schedulePreview();
     });
     var pkgInput = h('input', { type: 'text', value: mod.package, placeholder: 'com.example.mymod', spellcheck: 'false', autocomplete: 'off' });
@@ -1935,9 +2646,9 @@
       schedulePreview();
     });
     var nameInput = h('input', { type: 'text', value: mod.name, placeholder: '我的模组' });
-    nameInput.addEventListener('input', function () { mod.name = nameInput.value; schedulePreview(); });
+    nameInput.addEventListener('input', function () { mod.name = nameInput.value; updateSidebarProjectMeta(); schedulePreview(); });
     var verInput = h('input', { type: 'text', value: mod.version, placeholder: '1.0.0', spellcheck: 'false' });
-    verInput.addEventListener('input', function () { mod.version = verInput.value; schedulePreview(); });
+    verInput.addEventListener('input', function () { mod.version = verInput.value; updateSidebarProjectMeta(); schedulePreview(); });
     var authorsInput = h('input', { type: 'text', value: mod.authors, placeholder: '作者A, 作者B' });
     authorsInput.addEventListener('input', function () { mod.authors = authorsInput.value; schedulePreview(); });
     var licenseInput = h('input', { type: 'text', value: mod.license, list: 'dl-license', placeholder: 'MIT' });
@@ -1965,9 +2676,9 @@
       texturePicker({
         label: '模组图标', upload: mod.icon, optional: true,
         hint: '建议 16×16 / 32×32 PNG；写入 assets/<ns>/icon.png 并在 fabric.mod.json 中引用',
-        onChange: function (u) { mod.icon = u; schedulePreview(); }
+        onChange: function (u) { mod.icon = u; updateSidebarProject(); schedulePreview(); }
       })));
-    container.appendChild(h('div', { class: 'note green', text: '所有内容都保存在本页面内存中，不会上传到任何服务器；生成与打包完全在浏览器本地完成。完成后记得导出 ZIP 保存工程。' }));
+    container.appendChild(h('div', { class: 'note green', text: '模组内容会自动保存到当前浏览器（IndexedDB，失败时回退 localStorage），不会上传到任何服务器；编辑时自动保存，也可以点顶部「保存」或按 Ctrl+S 手动保存。清除浏览器站点数据会丢失本地记录，重要工程请及时导出 ZIP 备份。' }));
   }
   function renderInfo() {
     if (!infoBodyEl) return;
@@ -2106,6 +2817,309 @@
     models: '用 JSON 覆盖自动模型',
     export: '下载含 Gradle Wrapper 的 ZIP'
   };
+  function pixelHeart(full) {
+    var fill = full ? '#e53935' : '#3a2224';
+    var hi = full ? '#ff8a80' : '#4a2c2e';
+    return h('span', { class: 'hud-heart' + (full ? '' : ' empty'), html:
+      '<svg viewBox="0 0 9 8" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">' +
+      '<g fill="' + fill + '">' +
+      '<rect x="1" y="0" width="2" height="1"/><rect x="6" y="0" width="2" height="1"/>' +
+      '<rect x="0" y="1" width="4" height="1"/><rect x="5" y="1" width="4" height="1"/>' +
+      '<rect x="0" y="2" width="9" height="2"/>' +
+      '<rect x="1" y="4" width="7" height="1"/><rect x="2" y="5" width="5" height="1"/>' +
+      '<rect x="3" y="6" width="3" height="1"/><rect x="4" y="7" width="1" height="1"/></g>' +
+      '<rect x="1" y="1" width="2" height="2" fill="' + hi + '"/>' +
+      '</svg>' });
+  }
+
+  function buildHubArt() {
+    function slot(id, active) {
+      var s = h('div', { class: 'hub-slot' + (active ? ' active' : '') + (id ? '' : ' empty') });
+      if (id) {
+        var sp = vanillaSpriteNode('minecraft:' + id, 26);
+        if (sp) s.appendChild(sp);
+      }
+      return s;
+    }
+    var invRows = [
+      ['grass_block', 'oak_log', 'crafting_table', 'furnace', 'chest', 'torch', 'redstone', 'diamond', 'diamond_ore'],
+      ['iron_ingot', 'gold_ingot', 'diamond_sword', 'diamond_pickaxe', 'diamond_chestplate', 'golden_apple', 'bread', 'ender_pearl', 'obsidian']
+    ];
+    var hotbarIds = ['diamond_sword', 'diamond_pickaxe', 'diamond_axe', 'torch', 'golden_apple', 'oak_planks', 'grass_block', 'redstone', 'ender_pearl'];
+    var invGrid = h('div', { class: 'hub-inv-grid' });
+    invRows.forEach(function (row) { row.forEach(function (id) { invGrid.appendChild(slot(id, false)); }); });
+    var hotbar = h('div', { class: 'hub-hotbar' });
+    hotbarIds.forEach(function (id, i) { hotbar.appendChild(slot(id, i === 0)); });
+
+    var hearts = h('div', { class: 'hud-hearts', title: '生命值装饰' });
+    for (var i = 0; i < 10; i++) hearts.appendChild(pixelHeart(i < 9));
+
+    return h('div', { class: 'hub-art-card' },
+      h('div', { class: 'hub-art-head' },
+        h('div', { class: 'hub-art-title' }, h('span', { class: 'hub-art-led' }), '工程预览 · 游戏界面'),
+        h('div', { class: 'hub-hud' },
+          hearts,
+          h('div', { class: 'hud-xp' },
+            h('span', { class: 'hud-xp-level', text: '26' }),
+            h('div', { class: 'hud-xp-bar' }, h('i', { style: 'width:72%' }))))),
+      h('div', { class: 'hub-inv' },
+        h('div', { class: 'hub-inv-head' }, h('span', { text: '物品栏' }), h('span', { class: 'hub-inv-tag', text: '原版真实图标' })),
+        invGrid,
+        hotbar),
+      h('div', { class: 'hub-art-cap' },
+        h('span', { class: 'hub-art-cap-dot' }), '配方页支持中文名搜索物品 ID，并直接显示原版物品图标 · 共 1685 个原版物品'));
+  }
+
+  function buildHubEmpty() {
+    var art = h('div', { class: 'hub-empty-art' });
+    var sp = vanillaSpriteNode('minecraft:crafting_table', 56);
+    if (sp) art.appendChild(sp);
+    return h('div', { class: 'hub-empty', id: 'hubEmpty' },
+      art,
+      h('h3', { text: '还没有保存的模组' }),
+      h('p', { text: '点击「新建模组」填写模组 ID、名称与版本，就能开始制作你的第一个 Fabric 26.4 模组；也可以先载入示例看看完整效果。' }),
+      h('div', { class: 'hub-empty-actions' },
+        h('button', { class: 'btn primary', type: 'button', text: '+ 新建模组', onclick: startNewMod }),
+        h('button', { class: 'btn ghost', type: 'button', text: '载入示例模组', onclick: function () { loadDemo(); } })));
+  }
+
+  function buildHubScreen() {
+    hubStatsEl = h('div', { class: 'hub-stats', id: 'hubStats' });
+    hubProjectsEl = h('div', { class: 'hub-projects', id: 'hubProjects' },
+      h('div', { class: 'hub-loading' }, h('span', { class: 'hub-spinner' }), '正在读取本地保存的模组…'));
+
+    var newBtn = h('button', { class: 'btn primary big hub-new-btn', id: 'hubNewBtn', type: 'button', title: '新建一个空白模组工程', onclick: startNewMod },
+      h('span', { class: 'btn-plus', text: '+' }), h('span', { text: '新建模组' }));
+    var demoBtn = h('button', { class: 'btn gold big hub-demo-btn', type: 'button', title: '创建并打开一个包含全部功能类型的示例模组', onclick: function () { loadDemo(); } },
+      h('span', { class: 'btn-spark', text: '✦' }), h('span', { text: '载入示例模组' }));
+
+    var refreshBtn = h('button', { class: 'btn ghost small', type: 'button', text: '刷新列表', title: '重新读取浏览器本地保存的模组', onclick: function () { loadProjectSummaries(); toast('已刷新已保存模组列表', 'gold'); } });
+    var newSmallBtn = h('button', { class: 'btn primary small', type: 'button', text: '+ 新建模组', onclick: startNewMod });
+
+    var projectsPanel = h('section', { class: 'panel hub-projects-panel' },
+      h('div', { class: 'hub-projects-head' },
+        h('div', { class: 'sec-head', style: 'margin-bottom:0;flex:1' },
+          h('div', { class: 'sec-badge', text: '存' }),
+          h('div', { class: 'sec-title-wrap' },
+            h('h2', { text: '已保存的模组' }),
+            h('p', { text: '点击卡片打开继续编辑；编辑时会自动保存到当前浏览器，刷新或重新打开页面后仍可看到全部内容。' }))),
+        h('div', { class: 'hub-project-tools' }, refreshBtn, newSmallBtn)),
+      h('div', { class: 'hub-storage-note' },
+        h('span', { class: 'hub-note-icon', text: 'i' }),
+        h('span', { html: '模组数据保存在<b>本机浏览器</b>（IndexedDB，失败时回退 localStorage），不会上传到任何服务器；清除浏览器站点数据会一并删除，重要工程请打开后导出 ZIP 备份。' })),
+      hubProjectsEl);
+
+    return h('main', { class: 'hub', id: 'hubScreen', hidden: true },
+      h('div', { class: 'hub-hero' },
+        h('div', { class: 'hub-hero-main' },
+          h('div', { class: 'hub-kicker' }, h('span', { class: 'hub-kicker-dot' }), 'MINECRAFT JAVA 26.4 · FABRIC · 模组工作台'),
+          h('h1', { class: 'hub-title', html: '我的<span>模组</span>' }),
+          h('p', { class: 'hub-lead', text: '在这里管理保存在当前浏览器的 Fabric 模组工程：打开继续编辑、随时新建，也可以载入示例看看完整效果。每次编辑都会自动保存，刷新页面内容不会消失。' }),
+          h('div', { class: 'hub-actions' }, newBtn, demoBtn),
+          h('div', { class: 'hub-actions-hint', text: '已保存的模组会自动出现在下方列表；也可以点左上角草方块随时回到这里。' }),
+          hubStatsEl),
+        h('div', { class: 'hub-hero-art' }, buildHubArt())),
+      projectsPanel,
+      h('div', { class: 'hub-foot-note' },
+        h('span', { html: '<b>下一步：</b>新建或打开模组后，在左侧分页中依次配置物品、方块、配方、生物、特殊方块、Mixin 与模型覆盖，右侧实时预览并导出 ZIP。' })));
+  }
+
+  function renderHubProjects(showLoading) {
+    var totalContent = 0;
+    projectSummaries.forEach(function (s) {
+      var c = s.counts || {};
+      totalContent += (c.items || 0) + (c.blocks || 0) + (c.special || 0) + (c.recipes || 0) + (c.mobs || 0) + (c.mixins || 0) + (c.models || 0);
+    });
+    if (hubStatsEl) {
+      hubStatsEl.replaceChildren(
+        h('div', { class: 'hub-stat' }, h('b', { text: String(projectSummaries.length) }), h('span', { text: '已保存模组' })),
+        h('div', { class: 'hub-stat' }, h('b', { text: String(totalContent) }), h('span', { text: '累计内容条目' })),
+        h('div', { class: 'hub-stat' }, h('b', { text: '本机' }), h('span', { text: '数据仅存此浏览器' })));
+    }
+    if (!hubProjectsEl) return;
+    if (showLoading && !hubLoaded) {
+      hubProjectsEl.replaceChildren(h('div', { class: 'hub-loading' }, h('span', { class: 'hub-spinner' }), '正在读取本地保存的模组…'));
+      return;
+    }
+    hubProjectsEl.replaceChildren();
+    if (!projectSummaries.length) {
+      hubProjectsEl.appendChild(buildHubEmpty());
+      return;
+    }
+    hubProjectsEl.appendChild(h('button', { class: 'project-add-card', type: 'button', title: '新建一个空白模组工程', onclick: startNewMod },
+      h('span', { class: 'project-add-glyph', text: '+' }),
+      h('b', { text: '新建模组' }),
+      h('span', { class: 'project-add-sub', text: '从空白工程开始' })));
+    projectSummaries.forEach(function (s) { hubProjectsEl.appendChild(projectCard(s)); });
+  }
+
+  function projectCard(summary) {
+    var iconBox = h('div', { class: 'project-icon' });
+    if (summary.icon && summary.icon.b64) iconBox.appendChild(h('img', { src: 'data:image/png;base64,' + summary.icon.b64, alt: '' }));
+    else {
+      var sp = vanillaSpriteNode('minecraft:grass_block', 36);
+      if (sp) iconBox.appendChild(sp);
+      else iconBox.textContent = 'M';
+    }
+    var name = summary.modName || summary.modId || '未命名模组';
+    var ver = summary.modVersion || '1.0.0';
+    var counts = summary.counts || {};
+    var tagsBox = h('div', { class: 'project-tags' });
+    var tagDefs = [['物品', counts.items], ['方块', counts.blocks], ['特殊', counts.special], ['配方', counts.recipes], ['生物', counts.mobs], ['Mixin', counts.mixins], ['模型', counts.models]];
+    var anyTag = 0;
+    tagDefs.forEach(function (td) {
+      var n = Number(td[1] || 0);
+      if (n > 0) { anyTag++; tagsBox.appendChild(h('span', { class: 'project-tag' }, td[0], h('b', { text: String(n) }))); }
+    });
+    if (!anyTag) tagsBox.appendChild(h('span', { class: 'project-tag muted', text: '空白工程' }));
+
+    var card = h('article', { class: 'project-card' + (summary._last ? ' is-last' : ''), 'data-uid': summary.uid, tabindex: '0', title: '点击打开并继续编辑' },
+      h('div', { class: 'project-top' },
+        iconBox,
+        h('div', { class: 'project-head' },
+          h('div', { class: 'project-name-row' },
+            h('h3', { class: 'project-name', text: name }),
+            summary._last ? h('span', { class: 'pill green project-last', text: '最近打开' }) : null,
+            summary.errors ? h('span', { class: 'pill red', text: summary.errors + ' 个问题', title: '打开后可在预览面板查看并修复' }) : null),
+          h('div', { class: 'project-id' }, h('code', { text: summary.modId || 'mymod' }), ' · v' + ver))),
+      summary.modDesc ? h('p', { class: 'project-desc', text: summary.modDesc }) : null,
+      tagsBox,
+      h('div', { class: 'project-foot' },
+        h('span', { class: 'project-time', text: '更新于 ' + fmtTime(summary.updatedAt) }),
+        h('div', { class: 'project-actions' },
+          h('button', { class: 'btn ghost small danger project-delete', type: 'button', text: '删除', title: '从本浏览器删除这个模组', onclick: function (e) { if (e) e.stopPropagation(); deleteProject(summary.uid); } }),
+          h('button', { class: 'btn primary small project-open', type: 'button', text: '打开编辑', onclick: function (e) { if (e) e.stopPropagation(); openProject(summary.uid); } }))));
+    card.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('.project-delete')) return;
+      openProject(summary.uid);
+    });
+    card.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target && e.target.closest && e.target.closest('button')) return;
+        e.preventDefault();
+        openProject(summary.uid);
+      }
+    });
+    return card;
+  }
+
+  function loadProjectSummaries() {
+    return listStoredSummaries().then(function (list) {
+      projectSummaries = list || [];
+      hubLoaded = true;
+      if (currentView === 'hub') renderHubProjects();
+      return projectSummaries;
+    }).catch(function () {
+      hubLoaded = true;
+      if (currentView === 'hub') renderHubProjects();
+      return projectSummaries;
+    });
+  }
+
+  function goHub() {
+    if (editorStarted && currentUid) {
+      flushStateToPending();
+      saveCurrentProject({ silent: true });
+    }
+    showView('hub');
+  }
+
+  function startNewMod() {
+    if (editorStarted && currentUid) {
+      flushStateToPending();
+      saveCurrentProject({ silent: true });
+      toast('已自动保存当前模组「' + (S.mod.name || S.mod.id || '未命名') + '」', 'gold');
+    }
+    loadingProject = true;
+    resetState();
+    loadingProject = false;
+    editorStarted = false;
+    updateSidebarProject();
+    runPreview();
+    showView('new');
+  }
+
+  function rerenderAllEditors() {
+    renderInfo();
+    renderItems();
+    renderBlocks();
+    renderRecipes();
+    renderMobs();
+    renderSpecial();
+    renderMixins();
+    renderModels();
+    updateCounts();
+  }
+
+  function openProject(uid) {
+    if (!uid) return;
+    if (editorStarted && currentUid && currentUid !== uid) {
+      flushStateToPending();
+      saveCurrentProject({ silent: true });
+    }
+    loadingProject = true;
+    loadStoredRecord(uid).then(function (rec) {
+      if (!rec || !rec.data) {
+        loadingProject = false;
+        toast('未找到该模组的本地保存记录，可能已被清除', 'error');
+        loadProjectSummaries();
+        return;
+      }
+      try {
+        resetState();
+        applyStateData(rec.data);
+        currentUid = rec.uid;
+        currentCreatedAt = rec.createdAt || rec.updatedAt || Date.now();
+        lastSavedAt = rec.updatedAt || 0;
+        saveState = 'saved';
+        editorStarted = true;
+        openCards = {};
+        try { localStorage.setItem('mcr:last-uid', uid); } catch (e) {}
+        rerenderAllEditors();
+        updateSidebarProject();
+        loadingProject = false;
+        runPreview();
+        var lastView = rec.lastView || 'items';
+        showView(sectionEls[lastView] ? lastView : 'items');
+        projectSummaries.forEach(function (s) { s._last = (s.uid === uid); });
+        toast('已打开模组「' + (S.mod.name || S.mod.id || '未命名') + '」', 'gold');
+      } catch (e) {
+        loadingProject = false;
+        toast('打开模组失败：' + (e && e.message ? e.message : e), 'error');
+      }
+    }, function (err) {
+      loadingProject = false;
+      toast('打开模组失败：' + (err && err.message ? err.message : err), 'error');
+    });
+  }
+
+  function deleteProject(uid) {
+    var target = null;
+    projectSummaries.forEach(function (s) { if (s.uid === uid) target = s; });
+    var name = target ? (target.modName || target.modId || '未命名模组') : '该模组';
+    return confirmDialog({
+      title: '删除已保存的模组',
+      message: '确定要删除「' + name + '」吗？删除后无法恢复；如果还需要保留工程文件，请先打开该模组并导出 ZIP。',
+      confirmText: '删除模组', cancelText: '保留', danger: true
+    }).then(function (ok) {
+      if (!ok) return;
+      return deleteStoredRecord(uid).then(function () {
+        if (currentUid === uid) {
+          loadingProject = true;
+          resetState();
+          loadingProject = false;
+          editorStarted = false;
+          updateSidebarProject();
+        }
+        projectSummaries = projectSummaries.filter(function (s) { return s.uid !== uid; });
+        renderHubProjects();
+        toast('已删除模组「' + name + '」', 'gold');
+      }, function (err) {
+        toast('删除失败：' + (err && err.message ? err.message : err), 'error');
+      });
+    });
+  }
+
   function buildHomeScreen() {
     homeFormEl = h('div', { class: 'home-form' });
     homeErrorsEl = h('div', { class: 'error-bar home-errors', id: 'homeErrors' });
@@ -2150,24 +3164,21 @@
         h('div', { class: 'home-side-tip', text: '所有生成模板均已通过 Loom 1.20.2 编译验证；导出 ZIP 内嵌 Gradle Wrapper，解压后运行 gradlew.bat build 即可构建。' })));
 
     return h('main', { class: 'home', id: 'homeScreen', hidden: true },
+      h('div', { class: 'home-topbar' },
+        h('button', { class: 'btn ghost small home-back-btn', type: 'button', onclick: goHub }, '← 返回主界面'),
+        h('span', { class: 'home-crumb', text: '主界面 / 新建模组' })),
       h('div', { class: 'home-hero' },
         h('div', { class: 'home-kicker', text: 'MINECRAFT JAVA 26.4 · FABRIC · 新建工程' }),
         h('h1', { html: '新建<span>模组</span>' }),
-        h('p', { text: '填写模组基本信息后进入编辑器。编辑器里每个内容都是独立分页——物品、方块、配方、生物、特殊方块、Mixin、模型覆盖与生成导出各占一页，通过左侧导航切换，不再全部堆在同一个界面。' })),
+        h('p', { text: '填写模组基本信息后进入编辑器。创建后会自动保存到当前浏览器，刷新页面不会丢失，随时可以回到主界面打开继续编辑。编辑器里每个内容都是独立分页——物品、方块、配方、生物、特殊方块、Mixin、模型覆盖与生成导出各占一页。' })),
       h('div', { class: 'home-grid' }, formPanel, side));
-  }
-
-  function hasAnyContent() {
-    return !!(S.items.length || S.blocks.length || S.recipes.length || S.mobs.length || specialCount() || enabledMixinCount() || S.customModels.length);
   }
 
   function renderHomeForm() {
     if (!homeFormEl) return;
     buildModInfoForm(homeFormEl);
     hideHomeErrors();
-    if (homeCreateBtnEl) {
-      homeCreateBtnEl.textContent = (editorStarted || hasAnyContent()) ? '保存修改 · 继续编辑' : '创建模组 · 进入编辑器';
-    }
+    if (homeCreateBtnEl) homeCreateBtnEl.textContent = '创建模组 · 进入编辑器';
   }
 
   function showHomeErrors(errors) {
@@ -2214,35 +3225,50 @@
       return;
     }
     hideHomeErrors();
-    var isNew = !editorStarted;
     editorStarted = true;
+    if (!currentUid) { currentUid = newUid(); currentCreatedAt = Date.now(); lastSavedAt = 0; }
+    lastNs = String(S.mod.id || 'mymod').trim() || 'mymod';
     runPreview();
+    updateSidebarProject();
     showView('items');
-    toast(isNew ? '已创建模组「' + (S.mod.name || S.mod.id || '未命名') + '」，开始添加内容吧' : '已保存模组信息，继续编辑', 'gold');
+    saveCurrentProject({ silent: true });
+    toast('已创建模组「' + (S.mod.name || S.mod.id || '未命名') + '」并保存到本浏览器', 'gold');
   }
 
   function updateChrome() {
-    var onHome = currentView === 'home';
-    if (homeScreenEl) homeScreenEl.hidden = !onHome;
-    if (shellEl) shellEl.hidden = onHome;
-    if (topActionsEl) topActionsEl.hidden = onHome;
+    var onHub = currentView === 'hub';
+    var onNew = currentView === 'new';
+    if (hubScreenEl) hubScreenEl.hidden = !onHub;
+    if (homeScreenEl) homeScreenEl.hidden = !onNew;
+    if (shellEl) shellEl.hidden = onHub || onNew;
+    if (topActionsEl) topActionsEl.hidden = onHub || onNew;
   }
 
   function showView(id) {
-    if (id === 'home') {
-      var fromEditor = currentView !== 'home';
-      currentView = 'home';
-      if (fromEditor || !homeFormEl || !homeFormEl.childElementCount) renderHomeForm();
-      else hideHomeErrors();
+    if (id === 'hub') {
+      currentView = 'hub';
       Object.keys(sectionEls).forEach(function (k) { sectionEls[k].hidden = true; });
+      renderHubProjects(true);
       updateChrome();
       updateNavActive(null);
+      closePreviewDrawer();
+      window.scrollTo(0, 0);
+      loadProjectSummaries();
+      return;
+    }
+    if (id === 'new') {
+      currentView = 'new';
+      Object.keys(sectionEls).forEach(function (k) { sectionEls[k].hidden = true; });
+      renderHomeForm();
+      updateChrome();
+      updateNavActive('new');
       closePreviewDrawer();
       window.scrollTo(0, 0);
       return;
     }
     if (!sectionEls[id]) return;
     var prev = currentView;
+    lastSectionView = id;
     currentView = id;
     Object.keys(sectionEls).forEach(function (k) { sectionEls[k].hidden = k !== id; });
     if (id === 'info' && prev !== 'info') renderInfo();
@@ -2287,6 +3313,10 @@
     document.querySelectorAll('.nav-item').forEach(function (b) {
       b.classList.toggle('active', !!id && b.dataset.target === id);
     });
+    var hubBtn = document.querySelector('.nav-item.nav-hub');
+    if (hubBtn) hubBtn.classList.toggle('active', id === null);
+    var newBtn = document.querySelector('.nav-item.nav-home');
+    if (newBtn) newBtn.classList.toggle('active', id === 'new');
   }
 
   function openPreviewDrawer() {
@@ -2301,13 +3331,15 @@
   }
 
   function buildTopbar() {
+    topSaveBtnEl = h('button', { class: 'btn small save-btn', id: 'topSaveBtn', type: 'button', text: '保存', title: '保存到本浏览器（Ctrl+S）', onclick: manualSave });
     topActionsEl = h('div', { class: 'top-actions' },
       h('span', { class: 'status-chip', id: 'statusChip' }, h('span', { class: 'dot' }), h('span', { id: 'statusText', text: '正在生成…' })),
-      h('button', { class: 'btn ghost small', type: 'button', text: '载入示例', title: '载入一个包含全部功能类型的示例模组', onclick: loadDemo }),
+      topSaveBtnEl,
+      h('button', { class: 'btn ghost small', type: 'button', text: '载入示例', title: '新建一个包含全部功能类型的示例模组（不会覆盖已有模组）', onclick: loadDemo }),
       h('button', { class: 'btn ghost small preview-toggle', type: 'button', text: '文件预览', onclick: openPreviewDrawer }),
       h('button', { class: 'btn primary small export-btn', type: 'button', text: '导出 ZIP', onclick: exportZip }));
     return h('header', { class: 'topbar' },
-      h('div', { class: 'brand' },
+      h('div', { class: 'brand clickable', role: 'button', tabindex: '0', title: '返回主界面（查看已保存的模组）', onclick: goHub, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHub(); } } },
         h('div', { class: 'brand-logo', html: LOGO_SVG }),
         h('div', { class: 'brand-text' },
           h('div', { class: 'brand-title', html: 'Minecraft <span>Mod Creation</span>' }),
@@ -2316,11 +3348,19 @@
   }
 
   function buildSidebar() {
+    sidebarProjectEl = h('div', { class: 'side-project', id: 'sideProject' });
+    updateSidebarProject();
+
     var nav = h('nav', { class: 'nav' });
-    var homeItem = h('button', { class: 'nav-item nav-home', type: 'button', title: '返回首页 / 新建模组' },
+    var hubItem = h('button', { class: 'nav-item nav-hub', type: 'button', title: '返回主界面（查看已保存的模组）' },
+      h('span', { class: 'nav-num', text: '主' }),
+      h('span', { class: 'nav-label', text: '主界面' }));
+    hubItem.addEventListener('click', goHub);
+    nav.appendChild(hubItem);
+    var homeItem = h('button', { class: 'nav-item nav-home', type: 'button', title: '新建一个空白模组工程' },
       h('span', { class: 'nav-num', text: '新' }),
       h('span', { class: 'nav-label', text: '新建模组' }));
-    homeItem.addEventListener('click', function () { showView('home'); });
+    homeItem.addEventListener('click', startNewMod);
     nav.appendChild(homeItem);
     nav.appendChild(h('div', { class: 'nav-sep' }));
     SECTIONS.forEach(function (s) {
@@ -2335,8 +3375,13 @@
       nav.appendChild(item);
     });
     var tip = h('div', { class: 'side-tip' });
-    tip.innerHTML = '<b>已锁定工具链</b><br>Minecraft 26.4 · Fabric Loader 0.20.1<br>Fabric API 0.169.4+26.4<br>Loom 1.20.2 · Gradle 9.9.4 · Java 25<br><br>每个分页只显示当前内容；右侧实时预览与导出在所有分页间共用。';
-    return h('aside', { class: 'sidebar' }, h('div', { class: 'side-panel' }, h('div', { class: 'side-title', text: '工程内容 · 分页' }), nav, tip));
+    tip.innerHTML = '<b>已锁定工具链</b><br>Minecraft 26.4 · Fabric Loader 0.20.1<br>Fabric API 0.169.4+26.4<br>Loom 1.20.2 · Gradle 9.9.4 · Java 25<br><br>编辑会自动保存到当前浏览器；顶部「保存」或 <b>Ctrl+S</b> 可手动保存。重要工程请导出 ZIP 备份。';
+    return h('aside', { class: 'sidebar' },
+      h('div', { class: 'side-panel' },
+        h('div', { class: 'side-title', text: '当前模组' }),
+        sidebarProjectEl,
+        h('div', { class: 'side-title', style: 'margin-top:14px', text: '工程内容 · 分页' }),
+        nav, tip));
   }
 
   function buildPreviewPanel() {
@@ -2559,6 +3604,12 @@
 
   function loadDemo() {
     try {
+      if (editorStarted && currentUid) {
+        flushStateToPending();
+        saveCurrentProject({ silent: true });
+      }
+      loadingProject = true;
+      resetState();
       var tIcon = demoBlockTexture('#c22a3a', '#e84a5a', '#7a1420', '#ffd7db');
       var tRuby = demoRubyTexture();
       var tSword = pixelTexture([
@@ -2682,6 +3733,11 @@
       };
       S.customModels = [];
 
+      currentUid = newUid();
+      currentCreatedAt = Date.now();
+      lastSavedAt = 0;
+      saveState = 'saved';
+      editorStarted = true;
       openCards = {};
       S.items.forEach(function (it) { openCards[it._key] = true; });
       S.blocks.forEach(function (b) { openCards[b._key] = true; });
@@ -2693,6 +3749,7 @@
       var searchEl = document.querySelector('.file-search');
       if (searchEl) searchEl.value = '';
 
+      loadingProject = false;
       renderInfo();
       renderItems();
       renderBlocks();
@@ -2702,11 +3759,13 @@
       renderMixins();
       renderModels();
       updateCounts();
+      updateSidebarProject();
       runPreview();
-      editorStarted = true;
-      if (currentView === 'home') showView('items');
-      toast('已载入示例模组「红宝石模组」，包含全部功能类型', 'gold');
+      showView('items');
+      saveCurrentProject({ silent: true });
+      toast('已创建示例模组「红宝石模组」并保存到本浏览器', 'gold');
     } catch (e) {
+      loadingProject = false;
       toast('载入示例失败：' + (e && e.message ? e.message : e), 'error');
     }
   }
@@ -2728,6 +3787,8 @@
     document.body.appendChild(datalists);
 
     app.appendChild(buildTopbar());
+    hubScreenEl = buildHubScreen();
+    app.appendChild(hubScreenEl);
     homeScreenEl = buildHomeScreen();
     app.appendChild(homeScreenEl);
 
@@ -2769,11 +3830,31 @@
 
     updateCounts();
     renderHomeForm();
-    showView('home');
+    updateSidebarProject();
+    showView('hub');
+    loadProjectSummaries();
 
     // initial preview (minimal valid project)
     updateDatalists();
     runPreview();
+
+    window.addEventListener('pagehide', function () {
+      flushStateToPending();
+      if (editorStarted && currentUid && saveState !== 'saved') saveCurrentProject({ silent: true });
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') {
+        flushStateToPending();
+        if (editorStarted && currentUid && saveState !== 'saved') saveCurrentProject({ silent: true });
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S')) {
+        if (currentView === 'hub' || currentView === 'new') return;
+        e.preventDefault();
+        manualSave();
+      }
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
