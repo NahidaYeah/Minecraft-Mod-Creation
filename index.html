@@ -6243,7 +6243,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     if (!blockListEl) return;
     blockListEl.replaceChildren();
     if (!S.blocks.length) {
-      blockListEl.appendChild(emptyState('还没有方块。支持完整立方体、十字花草、台阶、楼梯四种形状，可设置硬度、抗爆、音效、亮度与掉落。', '▣', '添加方块', function () { addBlock(); }));
+      blockListEl.appendChild(emptyState('还没有方块。支持完整立方体、十字花草、台阶、楼梯四种形状，可设置硬度、抗爆、音效、亮度与掉落。', '+', '添加方块', function () { addBlock(); }));
     } else {
       S.blocks.forEach(function (b) { blockListEl.appendChild(blockCard(b)); });
     }
@@ -6326,7 +6326,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     if (!recipeListEl) return;
     recipeListEl.replaceChildren();
     if (!S.recipes.length) {
-      recipeListEl.appendChild(emptyState('还没有配方。支持有序合成（3×3 网格）、自定义合成台配方、无序合成、熔炼、高炉、烟熏炉、切石机，产物可为本模组或原版物品。', '合', '添加配方', function () { addRecipe(); }));
+      recipeListEl.appendChild(emptyState('还没有配方。支持有序合成（3×3 网格）、自定义合成台配方、无序合成、熔炼、高炉、烟熏炉、切石机，产物可为本模组或原版物品。', '+', '添加配方', function () { addRecipe(); }));
     } else {
       S.recipes.forEach(function (r) { recipeListEl.appendChild(recipeCard(r)); });
     }
@@ -6750,7 +6750,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     if (!mobListEl) return;
     mobListEl.replaceChildren();
     if (!S.mobs.length) {
-      mobListEl.appendChild(emptyState('还没有生物。内置人形（64×64 皮肤，复用原版人形动作）与方块生物两种模板，支持敌对近战 / 中立反击 / 被动逃跑、掉落与自然生成。', '怪', '添加生物', function () { addMob(); }));
+      mobListEl.appendChild(emptyState('还没有生物。内置人形（64×64 皮肤，复用原版人形动作）与方块生物两种模板，支持敌对近战 / 中立反击 / 被动逃跑、掉落与自然生成。', '+', '添加生物', function () { addMob(); }));
     } else {
       S.mobs.forEach(function (m) { mobListEl.appendChild(mobCard(m)); });
     }
@@ -7512,7 +7512,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     if (!modelListEl) return;
     modelListEl.replaceChildren();
     if (!S.customModels.length) {
-      modelListEl.appendChild(emptyState('没有自定义模型覆盖。生成器会根据你上传的贴图自动创建标准物品/方块模型；如需改动模型结构（例如自定义物品模型、方块模型变体），可在这里添加 JSON 覆盖。', '模', '添加模型覆盖', function () { addCustomModel(); }));
+      modelListEl.appendChild(emptyState('没有自定义模型覆盖。生成器会根据你上传的贴图自动创建标准物品/方块模型；如需改动模型结构（例如自定义物品模型、方块模型变体），可在这里添加 JSON 覆盖。', '+', '添加模型覆盖', function () { addCustomModel(); }));
     } else {
       S.customModels.forEach(function (cm, idx) { modelListEl.appendChild(modelCard(cm, idx)); });
     }
