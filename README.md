@@ -179,7 +179,7 @@ const files = ModGen.generateProject(config, wrapper); // { '相对路径': 字�
 1. 打开仓库 **Settings → Pages**。
 2. **Build and deployment → Source** 选择 **Deploy from a branch**。
 3. **Branch** 选择 `main`，目录选择 `/ (root)`，点击 **保存**。
-4. 等待约 1–2 分钟后访问 <https://nahidaye.github.io/Minecraft-Mod-Creation/>。
+4. 等待约 1–2 分钟后访问 <https://nahidayeah.github.io/Minecraft-Mod-Creation/>。
 
 ## 验证情况与已知边界
 
