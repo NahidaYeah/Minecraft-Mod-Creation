@@ -2817,59 +2817,6 @@
     models: '用 JSON 覆盖自动模型',
     export: '下载含 Gradle Wrapper 的 ZIP'
   };
-  function pixelHeart(full) {
-    var fill = full ? '#e53935' : '#3a2224';
-    var hi = full ? '#ff8a80' : '#4a2c2e';
-    return h('span', { class: 'hud-heart' + (full ? '' : ' empty'), html:
-      '<svg viewBox="0 0 9 8" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">' +
-      '<g fill="' + fill + '">' +
-      '<rect x="1" y="0" width="2" height="1"/><rect x="6" y="0" width="2" height="1"/>' +
-      '<rect x="0" y="1" width="4" height="1"/><rect x="5" y="1" width="4" height="1"/>' +
-      '<rect x="0" y="2" width="9" height="2"/>' +
-      '<rect x="1" y="4" width="7" height="1"/><rect x="2" y="5" width="5" height="1"/>' +
-      '<rect x="3" y="6" width="3" height="1"/><rect x="4" y="7" width="1" height="1"/></g>' +
-      '<rect x="1" y="1" width="2" height="2" fill="' + hi + '"/>' +
-      '</svg>' });
-  }
-
-  function buildHubArt() {
-    function slot(id, active) {
-      var s = h('div', { class: 'hub-slot' + (active ? ' active' : '') + (id ? '' : ' empty') });
-      if (id) {
-        var sp = vanillaSpriteNode('minecraft:' + id, 26);
-        if (sp) s.appendChild(sp);
-      }
-      return s;
-    }
-    var invRows = [
-      ['grass_block', 'oak_log', 'crafting_table', 'furnace', 'chest', 'torch', 'redstone', 'diamond', 'diamond_ore'],
-      ['iron_ingot', 'gold_ingot', 'diamond_sword', 'diamond_pickaxe', 'diamond_chestplate', 'golden_apple', 'bread', 'ender_pearl', 'obsidian']
-    ];
-    var hotbarIds = ['diamond_sword', 'diamond_pickaxe', 'diamond_axe', 'torch', 'golden_apple', 'oak_planks', 'grass_block', 'redstone', 'ender_pearl'];
-    var invGrid = h('div', { class: 'hub-inv-grid' });
-    invRows.forEach(function (row) { row.forEach(function (id) { invGrid.appendChild(slot(id, false)); }); });
-    var hotbar = h('div', { class: 'hub-hotbar' });
-    hotbarIds.forEach(function (id, i) { hotbar.appendChild(slot(id, i === 0)); });
-
-    var hearts = h('div', { class: 'hud-hearts', title: '生命值装饰' });
-    for (var i = 0; i < 10; i++) hearts.appendChild(pixelHeart(i < 9));
-
-    return h('div', { class: 'hub-art-card' },
-      h('div', { class: 'hub-art-head' },
-        h('div', { class: 'hub-art-title' }, h('span', { class: 'hub-art-led' }), '工程预览 · 游戏界面'),
-        h('div', { class: 'hub-hud' },
-          hearts,
-          h('div', { class: 'hud-xp' },
-            h('span', { class: 'hud-xp-level', text: '26' }),
-            h('div', { class: 'hud-xp-bar' }, h('i', { style: 'width:72%' }))))),
-      h('div', { class: 'hub-inv' },
-        h('div', { class: 'hub-inv-head' }, h('span', { text: '物品栏' }), h('span', { class: 'hub-inv-tag', text: '原版真实图标' })),
-        invGrid,
-        hotbar),
-      h('div', { class: 'hub-art-cap' },
-        h('span', { class: 'hub-art-cap-dot' }), '配方页支持中文名搜索物品 ID，并直接显示原版物品图标 · 共 1685 个原版物品'));
-  }
-
   function buildHubEmpty() {
     var art = h('div', { class: 'hub-empty-art' });
     var sp = vanillaSpriteNode('minecraft:crafting_table', 56);
@@ -2917,8 +2864,7 @@
           h('p', { class: 'hub-lead', text: '在这里管理保存在当前浏览器的 Fabric 模组工程：打开继续编辑、随时新建，也可以载入示例看看完整效果。每次编辑都会自动保存，刷新页面内容不会消失。' }),
           h('div', { class: 'hub-actions' }, newBtn, demoBtn),
           h('div', { class: 'hub-actions-hint', text: '已保存的模组会自动出现在下方列表；也可以点左上角草方块随时回到这里。' }),
-          hubStatsEl),
-        h('div', { class: 'hub-hero-art' }, buildHubArt())),
+          hubStatsEl)),
       projectsPanel,
       h('div', { class: 'hub-foot-note' },
         h('span', { html: '<b>下一步：</b>新建或打开模组后，在左侧分页中依次配置物品、方块、配方、生物、特殊方块、Mixin 与模型覆盖，右侧实时预览并导出 ZIP。' })));

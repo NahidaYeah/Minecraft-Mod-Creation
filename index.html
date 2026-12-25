@@ -1096,7 +1096,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
 .hub { max-width: 1320px; margin: 0 auto; padding: 26px 20px 60px; }
 .hub-hero {
   position: relative; overflow: hidden;
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 440px); gap: 26px; align-items: center;
+  display: block;
   padding: 24px 26px 28px; margin-bottom: 18px;
   background:
     radial-gradient(120% 130% at 6% 0%, rgba(103,201,63,.16), transparent 55%),
@@ -1151,44 +1151,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
 }
 .hub-stat b { font-family: var(--font-pixel); font-size: 20px; line-height: 1.15; color: var(--gold); text-shadow: 0 2px 0 #0b0d10; }
 .hub-stat span { font-size: 11px; color: var(--muted); }
-
-.hub-hero-art { min-width: 0; width: 100%; }
-.hub-art-card {
-  position: relative;
-  background: linear-gradient(180deg, #343a42 0%, #262b32 100%);
-  border: 2px solid #0b0c0f;
-  box-shadow: inset 0 0 0 2px #59616e, inset 0 0 0 4px #262b32, 0 5px 0 #08090b, 0 14px 28px rgba(0,0,0,.35);
-  padding: 12px 14px;
-}
-.hub-art-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.hub-art-title { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-pixel); font-size: 10.5px; letter-spacing: .7px; color: #e6d49c; }
-.hub-art-led { width: 8px; height: 8px; background: var(--grass); box-shadow: 0 0 0 1px #000, 0 0 8px rgba(103,201,63,.7); flex: 0 0 auto; }
-.hub-hud { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.hud-hearts { display: flex; gap: 2px; align-items: center; }
-.hud-heart { display: inline-block; width: 14px; height: 13px; filter: drop-shadow(0 1px 0 #160707); flex: 0 0 auto; }
-.hud-heart svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
-.hud-xp { display: flex; align-items: center; gap: 5px; }
-.hud-xp-level { font-family: var(--font-pixel); font-weight: 700; font-size: 12px; color: #8df05a; text-shadow: 0 1px 0 #0b2a06, 0 0 6px rgba(103,201,63,.6); }
-.hud-xp-bar { width: 88px; height: 9px; background: #0c0e11; border: 2px solid #090a0c; box-shadow: inset 0 0 0 1px #30353d; padding: 1px; }
-.hud-xp-bar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, #8df05a 0 6px, #4ea52f 6px 7px); box-shadow: 0 0 6px rgba(103,201,63,.45); }
-.hub-inv {
-  background: #1c2026; border: 2px solid #0c0e11;
-  box-shadow: inset 0 0 0 2px #3a414b, inset 0 0 0 4px #1a1d22, 0 2px 0 #0a0b0d;
-  padding: 11px 13px 12px;
-}
-.hub-inv-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-family: var(--font-pixel); font-size: 10.5px; color: #cfd6e0; letter-spacing: .5px; }
-.hub-inv-tag { font-size: 9.5px; color: #c9f2b2; background: #1b2c15; border: 1px solid #467a33; padding: 1px 5px; white-space: nowrap; }
-.hub-inv-grid { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
-.hub-hotbar { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 2px solid #0b0c0f; box-shadow: inset 0 1px 0 #343b45; }
-.hub-slot {
-  aspect-ratio: 1 / 1; min-width: 0; position: relative; overflow: hidden;
-  display: grid; place-items: center;
-  background: #101216; border: 2px solid #070809;
-  box-shadow: inset 2px 2px 0 #050607, inset -2px -2px 0 #343a44;
-}
-.hub-slot.active { box-shadow: inset 2px 2px 0 #050607, inset -2px -2px 0 #343a44, 0 0 0 2px var(--gold), 0 0 12px rgba(245,200,75,.35); z-index: 1; }
-.hub-art-cap { display: flex; align-items: flex-start; gap: 6px; margin-top: 10px; font-size: 11px; line-height: 1.55; color: #95a0ae; }
-.hub-art-cap-dot { width: 6px; height: 6px; margin-top: 5px; flex: 0 0 auto; background: var(--gold); box-shadow: 0 0 0 1px #000; }
 
 .hub-projects-panel { padding: 18px 18px 20px; }
 .hub-projects-head { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -1336,10 +1298,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 
 /* ================================================================ responsive additions */
-@media (max-width: 1080px) {
-  .hub-hero { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .hub-hero-art { max-width: 520px; }
-}
 @media (max-width: 900px) {
   .hub-projects { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 }
@@ -1352,8 +1310,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
   .hub-projects-head { flex-direction: column; }
   .hub-project-tools { width: 100%; }
   .hub-projects { grid-template-columns: minmax(0, 1fr); }
-  .hub-art-card { padding: 9px 9px; }
-  .hub-inv { padding: 9px 9px; }
   .item-results { grid-template-columns: minmax(0, 1fr); max-height: 224px; }
   .sidebar .side-project { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 6px 8px; }
   .sidebar .side-project .side-save-state { display: none; }
@@ -6194,59 +6150,6 @@ window.VANILLA_DB = {"cell":32,"cols":48,"rows":36,"atlas":"data:image/png;base6
     models: '用 JSON 覆盖自动模型',
     export: '下载含 Gradle Wrapper 的 ZIP'
   };
-  function pixelHeart(full) {
-    var fill = full ? '#e53935' : '#3a2224';
-    var hi = full ? '#ff8a80' : '#4a2c2e';
-    return h('span', { class: 'hud-heart' + (full ? '' : ' empty'), html:
-      '<svg viewBox="0 0 9 8" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">' +
-      '<g fill="' + fill + '">' +
-      '<rect x="1" y="0" width="2" height="1"/><rect x="6" y="0" width="2" height="1"/>' +
-      '<rect x="0" y="1" width="4" height="1"/><rect x="5" y="1" width="4" height="1"/>' +
-      '<rect x="0" y="2" width="9" height="2"/>' +
-      '<rect x="1" y="4" width="7" height="1"/><rect x="2" y="5" width="5" height="1"/>' +
-      '<rect x="3" y="6" width="3" height="1"/><rect x="4" y="7" width="1" height="1"/></g>' +
-      '<rect x="1" y="1" width="2" height="2" fill="' + hi + '"/>' +
-      '</svg>' });
-  }
-
-  function buildHubArt() {
-    function slot(id, active) {
-      var s = h('div', { class: 'hub-slot' + (active ? ' active' : '') + (id ? '' : ' empty') });
-      if (id) {
-        var sp = vanillaSpriteNode('minecraft:' + id, 26);
-        if (sp) s.appendChild(sp);
-      }
-      return s;
-    }
-    var invRows = [
-      ['grass_block', 'oak_log', 'crafting_table', 'furnace', 'chest', 'torch', 'redstone', 'diamond', 'diamond_ore'],
-      ['iron_ingot', 'gold_ingot', 'diamond_sword', 'diamond_pickaxe', 'diamond_chestplate', 'golden_apple', 'bread', 'ender_pearl', 'obsidian']
-    ];
-    var hotbarIds = ['diamond_sword', 'diamond_pickaxe', 'diamond_axe', 'torch', 'golden_apple', 'oak_planks', 'grass_block', 'redstone', 'ender_pearl'];
-    var invGrid = h('div', { class: 'hub-inv-grid' });
-    invRows.forEach(function (row) { row.forEach(function (id) { invGrid.appendChild(slot(id, false)); }); });
-    var hotbar = h('div', { class: 'hub-hotbar' });
-    hotbarIds.forEach(function (id, i) { hotbar.appendChild(slot(id, i === 0)); });
-
-    var hearts = h('div', { class: 'hud-hearts', title: '生命值装饰' });
-    for (var i = 0; i < 10; i++) hearts.appendChild(pixelHeart(i < 9));
-
-    return h('div', { class: 'hub-art-card' },
-      h('div', { class: 'hub-art-head' },
-        h('div', { class: 'hub-art-title' }, h('span', { class: 'hub-art-led' }), '工程预览 · 游戏界面'),
-        h('div', { class: 'hub-hud' },
-          hearts,
-          h('div', { class: 'hud-xp' },
-            h('span', { class: 'hud-xp-level', text: '26' }),
-            h('div', { class: 'hud-xp-bar' }, h('i', { style: 'width:72%' }))))),
-      h('div', { class: 'hub-inv' },
-        h('div', { class: 'hub-inv-head' }, h('span', { text: '物品栏' }), h('span', { class: 'hub-inv-tag', text: '原版真实图标' })),
-        invGrid,
-        hotbar),
-      h('div', { class: 'hub-art-cap' },
-        h('span', { class: 'hub-art-cap-dot' }), '配方页支持中文名搜索物品 ID，并直接显示原版物品图标 · 共 1685 个原版物品'));
-  }
-
   function buildHubEmpty() {
     var art = h('div', { class: 'hub-empty-art' });
     var sp = vanillaSpriteNode('minecraft:crafting_table', 56);
@@ -6294,8 +6197,7 @@ window.VANILLA_DB = {"cell":32,"cols":48,"rows":36,"atlas":"data:image/png;base6
           h('p', { class: 'hub-lead', text: '在这里管理保存在当前浏览器的 Fabric 模组工程：打开继续编辑、随时新建，也可以载入示例看看完整效果。每次编辑都会自动保存，刷新页面内容不会消失。' }),
           h('div', { class: 'hub-actions' }, newBtn, demoBtn),
           h('div', { class: 'hub-actions-hint', text: '已保存的模组会自动出现在下方列表；也可以点左上角草方块随时回到这里。' }),
-          hubStatsEl),
-        h('div', { class: 'hub-hero-art' }, buildHubArt())),
+          hubStatsEl)),
       projectsPanel,
       h('div', { class: 'hub-foot-note' },
         h('span', { html: '<b>下一步：</b>新建或打开模组后，在左侧分页中依次配置物品、方块、配方、生物、特殊方块、Mixin 与模型覆盖，右侧实时预览并导出 ZIP。' })));
