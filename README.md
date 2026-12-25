@@ -7,7 +7,7 @@
 当前仅面向并锁定 **Minecraft Java 26.4 + Fabric** 工具链，所有 Java 模板均已用 Loom 对 26.4 实际编译验证。
 
 - 在线体验（GitHub Pages）：<https://nahidayeah.github.io/Minecraft-Mod-Creator/>
-- 本地使用：下载仓库后直接双击打开根目录的 [`index.html`](index.html)（单文件，离线可用）。
+- 本地使用：下载仓库后直接双击打开根目录的 [`index.html`](index.html)（需与同级的 `assets/` 目录一起保留；原版图标图集在首屏渲染后异步加载，离线可用）。
 
 > 本项目与 Mojang Studios / Microsoft 无关；Minecraft 是 Mojang Studios 的商标。
 
@@ -183,11 +183,14 @@ gradlew.bat build
 
 ```text
 .
-├─ index.html                 # 单文件构建产物：内联 CSS、生成器、原版物品数据、原版配方物品数据、页面逻辑与 Wrapper 数据
+├─ index.html                 # 站点入口：内联 CSS、生成器、原版物品元数据、原版配方物品数据、页面逻辑与 Wrapper 数据
+├─ assets/
+│  └─ vanilla-atlas.<hash>.webp # 原版 1685 物品 32px 图标图集（无损 WebP，文件名带内容哈希，首屏后异步加载）
 ├─ site-dev/
 │  ├─ gen.js                  # 纯 JS 生成器（UMD）：validateConfig / generateProject / makeZip
 │  ├─ app.js                  # 页面状态、主界面、本地保存、交互与实时预览
-│  ├─ vanilla-data.js         # 预生成的原版 1685 物品中文名与 32px 图标图集（构建时内联）
+│  ├─ vanilla-data.js         # 预生成的原版 1685 物品中文名与图集元数据（构建时内联，不含图集图片）
+│  ├─ vanilla-atlas.webp      # 原版 32px 图标图集源文件（构建时复制为带内容哈希的 assets/ 文件）
 │  ├─ vanilla-recipes.js      # 预生成的 26.4 各配方类型原版输入 / 产物物品列表（构建时内联）
 │  ├─ test-node.js            # 本地 Node 生成测试脚本（生成到 tools/gen264* 后用 Gradle 编译验证，可选）
 │  ├─ style.css               # Minecraft 风格视觉样式
@@ -209,7 +212,7 @@ gradlew.bat build
 node site-dev/build.mjs index.html
 ```
 
-脚本会把 `style.css`、`gen.js`、`vanilla-data.js`、`vanilla-recipes.js`、`app.js` 以及 Gradle Wrapper 文件内联为单个 `index.html`（因内嵌原版图标图集，产物约 1.9 MB，离线打开无需任何网络请求）。
+脚本会把 `style.css`、`gen.js`、`vanilla-data.js`、`vanilla-recipes.js`、`app.js` 以及 Gradle Wrapper 文件内联为单个 `index.html`，并把原版图标图集复制为带内容哈希的 `assets/vanilla-atlas.<hash>.webp`（当前 `index.html` 约 0.7 MB，gzip 约 0.19 MB；图集约 0.4 MB 无损 WebP，并会自动清理旧哈希的图集文件）。页面首屏渲染完成后才异步加载图集：加载前图标位置先显示深色占位块，加载完成后通过 CSS 变量统一替换为雪碧图；即使图集加载失败，其余界面与导出功能仍可正常使用。打开页面需保留 `index.html` 同级的 `assets/` 目录，离线双击打开同样可用。
 
 如需更新原版配方物品列表（需要 Minecraft 26.4 服务端 jar）：
 
@@ -227,7 +230,7 @@ const files = ModGen.generateProject(config, wrapper); // { '相对路径': 字�
 
 ## GitHub Pages
 
-仓库已包含根目录 `index.html` 与 `.nojekyll`，并已通过 **Settings → Pages → Deploy from a branch（`main` / `/ (root)`）** 启用 GitHub Pages：
+仓库已包含根目录 `index.html`、`assets/`（原版图标图集）与 `.nojekyll`，并已通过 **Settings → Pages → Deploy from a branch（`main` / `/ (root)`）** 启用 GitHub Pages（图集使用相对路径 `assets/vanilla-atlas.<hash>.webp`，可适配项目页子路径）：
 
 - 访问地址：<https://nahidayeah.github.io/Minecraft-Mod-Creator/>
 - 若需自行重新配置：打开仓库 **Settings → Pages**，**Source** 选择 **Deploy from a branch**，**Branch** 选择 `main` 与 `/ (root)` 后点击 **Save**，等待约 1–2 分钟即可。
@@ -248,6 +251,7 @@ const files = ModGen.generateProject(config, wrapper); // { '相对路径': 字�
 - **GUI 背景自动适配与整图铺满验证**：用 Node 为 4×2、1×1 等自定义布局生成自动背景 PNG，并通过 Python PIL 校验为合法 176×166 索引色 PNG（透明背景，原版面板 / 槽位 / 产物大槽 / 箭头的像素颜色与位置正确），人工查看 4×2 预览确认对齐；`test-node.js full` / `crafter` 生成测试确认默认布局不输出 PNG 并继续使用原版 `crafting_table.png`、自定义布局生成对应 PNG 且界面切换到整图 blit、上传背景仍优先；对包含自定义上传背景与自动背景的测试工程 `tools/gen264` 执行 `gradlew compileJava compileClientJava --offline` 得到 `BUILD SUCCESSFUL`。尚未在真实游戏客户端内打开界面截图验证。
 - **紧凑合成台堆叠数量字体适配验证**：修正 4/5 行紧凑槽位中堆叠数量仍按原版 8px 字体绘制、导致数字过大并超出槽位被裁切的问题。`CompactSlotWidget` 新增 `COMPACT_TEXT_SCALE`（4 行 0.75F、5 行 0.65F），绘制数量时通过 `graphics.pose()` 平移与缩放字体，右对齐到物品图标右下角；当数量宽度超过内格可用宽度时按比例继续缩小（兼容 Mixin 把堆叠上限提高到 999 的三位数）。通过 `javap` 确认 `GuiGraphicsExtractor.text()` 会把当前 `pose` 矩阵复制到 `GuiTextRenderState`，因此字体缩放生效；重新生成 `tools/gen264_compact` / `tools/gen264_compact5` 并执行 `gradlew build --offline` 均得到 `BUILD SUCCESSFUL`，生成源码确认写入 `COMPACT_TEXT_SCALE = 0.75F / 0.65F` 与缩放绘制逻辑；几何核对 4 行两位数数量占 9×5.25px（内格 12×12）、5 行占 7.8×4.55px（内格 9×9），含阴影均不超出槽位边框。尚未在修改后再次进入游戏客户端截图确认。
 - **4–5 行紧凑网格与交互范围适配验证**：`test-node.js` 提供 `compact`（4×4）与 `compact5`（5×5、含 5 行配方图案）子集，生成 `tools/gen264_compact` / `tools/gen264_compact5` 并执行 `gradlew build --offline`（以及全功能、仅合成台、配方叠加容器子集）均得到 `BUILD SUCCESSFUL`。Node 校验覆盖 4 行 Y 15–17、5 行 Y 15–18、Y=14/19 与宽度超限 / 产物槽重叠拦截，1–3 行保持原行为；4 行自动背景与旧版字节一致，4×4/5×5 背景经 Python PIL 核对为 176×166 索引色 PNG：4×4 网格外框 x=29..84、y=16..71（每格 14×14、内格 12×12），5×5 网格外框 x=29..83、y=16..70（每格 11×11、内格 9×9），产物大槽 x=119..144、y=30..55，箭头与 y=84 起玩家背包无重叠；生成工程的 Menu 分别写入 GRID_STEP=14 / 11，Screen 写入 COMPACT_SLOT_SIZE=14 / 11、COMPACT_ITEM_SIZE=12 / 9 与 COMPACT_ITEM_SCALE=0.75F / 0.5625F。通过 `javap` 确认 `AbstractContainerScreen.getHoveredSlot()` 与点击处理基于 `SlotWidget.isMouseOver` 的控件边界，因此 `CompactSlotWidget` 的槽位尺寸会同步缩小悬停 / 点击 / 拖放命中范围；同时确认 `AbstractContainerScreen.updateQuickCrafting()` 通过 `SlotWidget.overrideItemToRender(ItemStack, String)`（非 final 公开方法）下发拖拽分堆的临时物品与数量，`CompactSlotWidget` 已重写该方法并缓存参数（原版字段为 private），据此绘制覆盖高亮、临时物品与数量文本；重新生成 `gen264_compact` / `gen264_compact5` 并执行 `gradlew build --offline` 均 `BUILD SUCCESSFUL`。浏览器中实测新增合成台并把网格改为 5×5 后，实时说明、预览图 canvas 采样（网格 / 产物槽 / 箭头像素）、Y=14 与 19 拦截、Y=18 通过、切回 4 行与 3×3 回归、以及配方页自定义合成台编辑网格自动同步为 5×5（25 格）均正常；人工查看 `previews/crafter-4x4-compact-x3.png` 与 `previews/crafter-5x5-compact-x3.png` 确认对齐；尚未在真实游戏客户端内打开界面截图验证。
+- **原版图标图集拆分与异步加载验证**：图集从 `vanilla-data.js` 拆出为 1536×1152 无损 WebP（`site-dev/vanilla-atlas.webp`，407,146 字节，由原 989,784 字节 PNG 解码后重编码；逐像素对比可见像素差异为 0，仅全透明像素的 RGB 被归一化为 0），`vanilla-data.js` 仅保留 `cell / cols / rows / items` 元数据（63,218 字节）；构建时按图集内容 SHA-256 前 12 位生成 `assets/vanilla-atlas.<hash>.webp` 并注入 `window.VANILLA_ATLAS_URL`。当前构建产物 `index.html` 约 0.7 MB（gzip 约 193 KB，拆分前约 2.0 MB / gzip 约 1.19 MB），图集约 0.4 MB。浏览器实测：HTTP 页面首屏后仅额外请求一次图集图片（200），`html.vanilla-atlas-ready` 置位、`--vanilla-atlas` 变量生效、`.vanilla-icon` 背景图切换为图集且背景色变为透明、控制台无错误或警告；在配方页搜索中文“钻石”并选中后，合成格图标正确显示对应雪碧图；`file://` 双击打开同样加载成功；隐藏标签页下（`visibilityState === 'hidden'`，不触发 `requestAnimationFrame`）通过 `setTimeout` + `visibilitychange` 回退逻辑仍会开始加载；移除 `assets/` 时进入 `vanilla-atlas-failed` 状态，图标仅显示深色占位块，页面其余功能不受影响（控制台仅有一条预期的资源 404）。可见标签页的 rAF 延迟路径与拆分后的界面视觉效果尚未人工截图复核，但图集像素与拆分前一致。
 
 尚未覆盖 / 需要注意：
 

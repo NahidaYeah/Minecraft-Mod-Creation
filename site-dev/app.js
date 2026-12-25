@@ -59,9 +59,9 @@
   var projectSummaries = [];
   var lastProjectToasts = 0;
 
-  // vanilla item index & icon atlas (generated from Minecraft 26.4 assets)
+  // vanilla item index & async icon atlas (metadata inlined; atlas loaded after first paint)
   var VDB = window.VANILLA_DB || null;
-  var VANILLA_ATLAS = VDB && VDB.atlas ? VDB.atlas : '';
+  var VANILLA_ATLAS_URL = window.VANILLA_ATLAS_URL || '';
   var VANILLA_CELL = (VDB && VDB.cell) || 32;
   var VANILLA_COLS = (VDB && VDB.cols) || 48;
   var VANILLA_ROWS = (VDB && VDB.rows) || 36;
@@ -75,8 +75,37 @@
       VANILLA_INDEX[row[0]] = { i: i, name: nm };
       VANILLA_SEARCH.push({ id: row[0], name: nm, lowName: nm.toLowerCase(), lowId: String(row[0]).toLowerCase() });
     });
-    if (VANILLA_ATLAS) document.documentElement.style.setProperty('--vanilla-atlas', 'url("' + VANILLA_ATLAS + '")');
   })();
+  function scheduleVanillaAtlasLoad() {
+    if (!VANILLA_ATLAS_URL) return;
+    var started = false;
+    function start() {
+      if (started) return;
+      started = true;
+      var img = new Image();
+      img.onload = function () {
+        document.documentElement.style.setProperty('--vanilla-atlas', 'url("' + VANILLA_ATLAS_URL + '")');
+        document.documentElement.classList.add('vanilla-atlas-ready');
+      };
+      img.onerror = function () {
+        document.documentElement.classList.add('vanilla-atlas-failed');
+      };
+      img.src = VANILLA_ATLAS_URL;
+    }
+    if (document.visibilityState === 'visible' && window.requestAnimationFrame) {
+      window.requestAnimationFrame(function () {
+        window.requestAnimationFrame(function () { window.setTimeout(start, 0); });
+      });
+    } else {
+      window.setTimeout(start, 0);
+      document.addEventListener('visibilitychange', function onVisible() {
+        if (document.visibilityState === 'visible' && !started) {
+          document.removeEventListener('visibilitychange', onVisible);
+          start();
+        }
+      });
+    }
+  }
 
   // ---------------------------------------------------------------- labels & reference data
   var ITEM_KINDS = [
@@ -535,7 +564,7 @@
     var short = String(id || '').trim();
     if (short.indexOf('minecraft:') === 0) short = short.slice(10);
     var meta = VANILLA_INDEX[short];
-    if (!meta || !VANILLA_ATLAS) return null;
+    if (!meta) return null;
     size = size || 32;
     var scale = size / VANILLA_CELL;
     var col = meta.i % VANILLA_COLS;
@@ -4627,6 +4656,7 @@
     // initial preview (minimal valid project)
     updateDatalists();
     runPreview();
+    scheduleVanillaAtlasLoad();
 
     function flushOnLeave() {
       if (!editorStarted || !currentUid || saveState === 'saved') return;

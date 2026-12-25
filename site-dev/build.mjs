@@ -1,5 +1,7 @@
-// Builds the single-file static site. Default output: site/index.html (inlines CSS, generator, wrapper data, vanilla item + recipe data, app).
+// Builds the static site: index.html (inlines CSS, generator, vanilla metadata, recipe data, app)
+// plus a content-hashed atlas file under assets/ that the page loads asynchronously after first paint.
 // Optional CLI arg: output path relative to the project root, e.g. `node site-dev/build.mjs index.html`.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +14,10 @@ const OUT_DIR = path.join(ROOT, 'site');
 const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
 const gen = fs.readFileSync(path.join(__dirname, 'gen.js'), 'utf8');
 const vanilla = fs.readFileSync(path.join(__dirname, 'vanilla-data.js'), 'utf8');
+const atlasBytes = fs.readFileSync(path.join(__dirname, 'vanilla-atlas.webp'));
+const atlasHash = crypto.createHash('sha256').update(atlasBytes).digest('hex').slice(0, 12);
+const atlasFileName = 'vanilla-atlas.' + atlasHash + '.webp';
+const atlasRel = 'assets/' + atlasFileName;
 const vanillaRecipes = fs.readFileSync(path.join(__dirname, 'vanilla-recipes.js'), 'utf8');
 const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
 const wrapper = {
@@ -47,6 +53,7 @@ ${css}
 <div id="app"></div>
 <noscript><p style="padding:24px;color:#e9edf2">Minecraft Mod Creator 需要启用 JavaScript 才能运行。</p></noscript>
 <script>window.__WRAPPER__ = ${safeInline(JSON.stringify(wrapper))};</script>
+<script>window.VANILLA_ATLAS_URL = ${safeInline(JSON.stringify(atlasRel))};</script>
 <script>
 ${safeInline(gen)}
 </script>
@@ -64,6 +71,14 @@ ${safeInline(app)}
 `;
 
 const outFile = process.argv[2] ? path.resolve(ROOT, process.argv[2]) : path.join(OUT_DIR, 'index.html');
+const assetsDir = path.join(path.dirname(outFile), 'assets');
+fs.mkdirSync(assetsDir, { recursive: true });
+for (const name of fs.readdirSync(assetsDir)) {
+  if (/^vanilla-atlas\.[0-9a-f]+\.(?:webp|png)$/.test(name) && name !== atlasFileName) {
+    fs.rmSync(path.join(assetsDir, name), { force: true });
+  }
+}
+fs.writeFileSync(path.join(assetsDir, atlasFileName), atlasBytes);
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 fs.writeFileSync(outFile, html, 'utf8');
-console.log('Built ' + outFile + ' (' + (Buffer.byteLength(html, 'utf8') / 1024).toFixed(1) + ' KB)');
+console.log('Built ' + outFile + ' (' + (Buffer.byteLength(html, 'utf8') / 1024).toFixed(1) + ' KB) + ' + atlasRel + ' (' + (atlasBytes.length / 1024).toFixed(1) + ' KB)');

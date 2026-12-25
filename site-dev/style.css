@@ -1076,11 +1076,12 @@ body.view-export .topbar .export-btn { display: none !important; }
   flex: 0 0 auto;
   background-image: var(--vanilla-atlas);
   background-repeat: no-repeat;
-  background-color: transparent;
+  background-color: #1d2127;
   image-rendering: pixelated;
   vertical-align: middle;
   pointer-events: none;
 }
+html.vanilla-atlas-ready .vanilla-icon { background-color: transparent; }
 .ing-swatch.has-sprite { padding: 0; display: inline-grid; place-items: center; background-color: #101216; }
 .ing-swatch.has-upload { padding: 0; }
 .ing-swatch.has-upload img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; display: block; }
