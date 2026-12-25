@@ -1,4 +1,4 @@
-# Minecraft Mod Creation
+# Minecraft Mod Creator
 
 一个纯前端的 Minecraft Java 版 Fabric 模组工程生成器：在网页里配置物品、方块、配方、生物、容器、红石方块、作物、多方块祭坛、Mixin 预设与自定义模型，上传自己的 PNG 贴图，然后在浏览器本地实时生成完整工程并导出为带 Gradle Wrapper 与一键构建脚本的 ZIP。无需后端、无需注册、不上传任何文件。
 
