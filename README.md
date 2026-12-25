@@ -4,7 +4,7 @@
 
 当前仅面向并锁定 **Minecraft Java 26.4 + Fabric** 工具链，所有 Java 模板均已用 Loom 对 26.4 实际编译验证。
 
-- 在线体验（启用 GitHub Pages 后）：<https://nahidaye.github.io/Minecraft-Mod-Creation/>
+- 在线体验（启用 GitHub Pages 后）：<https://nahidayeah.github.io/Minecraft-Mod-Creation/>
 - 本地使用：下载仓库后直接双击打开根目录的 [`index.html`](index.html)（单文件，离线可用）。
 
 > 本项目与 Mojang Studios / Microsoft 无关；Minecraft 是 Mojang Studios 的商标。
@@ -178,7 +178,7 @@ const files = ModGen.generateProject(config, wrapper); // { '相对路径': 字�
 
 1. 打开仓库 **Settings → Pages**。
 2. **Build and deployment → Source** 选择 **Deploy from a branch**。
-3. **Branch** 选择 `main`，目录选择 `/ (root)`，点击 **Save**。
+3. **Branch** 选择 `main`，目录选择 `/ (root)`，点击 **保存**。
 4. 等待约 1–2 分钟后访问 <https://nahidaye.github.io/Minecraft-Mod-Creation/>。
 
 ## 验证情况与已知边界
