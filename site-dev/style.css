@@ -22,7 +22,9 @@
 
 * { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; }
+[hidden] { display: none !important; }
+
+html { scroll-behavior: auto; }
 
 body {
   margin: 0;
@@ -159,6 +161,72 @@ body {
   align-items: start;
 }
 
+/* ---------------------------------------------------------------- new-mod home */
+.home {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 28px 20px 72px;
+}
+.home-hero { margin-bottom: 20px; }
+.home-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  letter-spacing: 1.1px;
+  color: var(--gold);
+  background: #1a1d22;
+  border: 2px solid #0b0c0f;
+  box-shadow: inset 0 0 0 1px #3a404a, 0 2px 0 #0a0b0d;
+  padding: 4px 9px;
+}
+.home-kicker::before { content: ""; width: 8px; height: 8px; background: var(--grass); box-shadow: 0 0 0 1px #000; }
+.home-hero h1 {
+  margin: 12px 0 6px;
+  font-family: var(--font-pixel);
+  font-size: 34px;
+  line-height: 1.2;
+  letter-spacing: 1px;
+  color: #fff;
+  text-shadow: 0 3px 0 #0b0d10, 0 0 16px rgba(103, 201, 63, .18);
+}
+.home-hero h1 span { color: var(--grass); }
+.home-hero p { margin: 0; max-width: 780px; color: #b9c2ce; font-size: 13.5px; line-height: 1.75; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+.home-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 82px; }
+.home-side-panel { padding: 14px 14px 16px; }
+.home-side-title {
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  color: var(--gold);
+  padding: 0 0 10px;
+  text-transform: uppercase;
+}
+.home-feature-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.home-feature-list li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  background: #1a1d22;
+  border: 2px solid #0c0e11;
+  box-shadow: inset 0 0 0 1px #343a43;
+}
+.home-feature-list .nav-num { width: 24px; height: 24px; }
+.home-feature-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.home-feature-label { font-size: 12.5px; font-weight: 600; color: #e3e8ef; }
+.home-feature-sub { font-size: 11px; color: #86909d; }
+.home-side-tip { margin-top: 10px; font-size: 11.5px; line-height: 1.65; color: var(--muted); }
+.home-lock-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; gap: 8px; }
+.home-lock-grid .ver-v { font-size: 11.5px; flex-wrap: wrap; }
+.home-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.btn.big { padding: 11px 20px; font-size: 14px; }
+.home-create-btn { flex: 1 1 260px; }
+.home-demo-btn { flex: 0 1 auto; }
+.error-bar.home-errors { margin-top: 14px; }
+
 /* ---------------------------------------------------------------- sidebar */
 .sidebar { position: sticky; top: 82px; }
 
@@ -226,6 +294,10 @@ body {
   padding: 1px 4px;
 }
 .nav-count.has { color: #d7f5c6; border-color: #3f6f2c; background: #1d3016; }
+.nav-home { color: #e6f7dc; }
+.nav-home .nav-num { color: var(--grass); border-color: #3f6f2c; background: #1d3016; }
+.nav-home:hover { background: rgba(103, 201, 63, .12); color: #fff; }
+.nav-sep { height: 2px; background: #17191d; box-shadow: 0 1px 0 #3a404a; margin: 4px 2px; }
 
 .side-tip {
   margin-top: 10px;
@@ -873,6 +945,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
   .preview-toggle { display: inline-flex !important; }
 }
 
+@media (max-width: 1080px) {
+  .home-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-side { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
 @media (max-width: 900px) {
   .grid3, .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .version-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -885,6 +962,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
   .top-actions { gap: 6px; }
   .status-chip { order: 3; max-width: 100%; }
   .shell { grid-template-columns: minmax(0, 1fr); padding: 10px 10px 70px; gap: 12px; }
+  .home { padding: 16px 10px 60px; }
+  .home-hero h1 { font-size: 26px; }
+  .home-side { grid-template-columns: minmax(0, 1fr); }
+  .home-actions .btn.big { width: 100%; flex: 1 1 auto; }
+  .nav-sep { display: none; }
   .sidebar { position: static; }
   .side-panel { padding: 8px; }
   .side-title, .side-tip { display: none; }

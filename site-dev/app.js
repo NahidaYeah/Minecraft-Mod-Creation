@@ -26,6 +26,15 @@
   var fileSearch = '';
   var lastNs = S.mod.id;
   var structureHooks = [];
+  var currentView = 'home';
+  var editorStarted = false;
+  var sectionEls = {};
+  var homeScreenEl = null;
+  var shellEl = null;
+  var homeFormEl = null;
+  var homeErrorsEl = null;
+  var homeCreateBtnEl = null;
+  var topActionsEl = null;
 
   // ---------------------------------------------------------------- labels & reference data
   var ITEM_KINDS = [
@@ -702,12 +711,13 @@
   }
 
   function sectionShell(id, num, title, desc, actions) {
-    var sec = h('section', { class: 'panel', id: 'sec-' + id });
+    var sec = h('section', { class: 'panel view', id: 'sec-' + id, hidden: true });
     var head = h('div', { class: 'sec-head' },
       h('div', { class: 'sec-badge', text: num }),
       h('div', { class: 'sec-title-wrap' }, h('h2', { text: title }), h('p', { text: desc })),
       actions ? h('div', { class: 'sec-actions' }, actions) : null);
     sec.appendChild(head);
+    sectionEls[id] = sec;
     return sec;
   }
 
@@ -1895,9 +1905,9 @@
   var lastAutoPkg = 'com.example.mymod';
   var exportSummaryEl = null;
 
-  function renderInfo() {
-    if (!infoBodyEl) return;
-    infoBodyEl.replaceChildren();
+  function buildModInfoForm(container) {
+    if (!container) return;
+    container.replaceChildren();
     var mod = S.mod;
     var idInput = h('input', { type: 'text', value: mod.id, placeholder: 'mymod', spellcheck: 'false', autocomplete: 'off' });
     idInput.addEventListener('input', function () {
@@ -1941,7 +1951,7 @@
       return h('div', { class: 'field' }, h('label', { class: 'lbl' }, label, opt ? h('span', { class: 'opt', text: opt }) : null), input, hint ? h('div', { class: 'hint', text: hint }) : null);
     };
 
-    infoBodyEl.appendChild(h('div', { class: 'grid3' },
+    container.appendChild(h('div', { class: 'grid3' },
       fieldWrap('模组 ID', idInput, '小写字母/数字/下划线，写入 fabric.mod.json 与资源命名空间'),
       fieldWrap('模组名称', nameInput, '显示在模组列表里的名称'),
       fieldWrap('版本号', verInput, '语义化版本，如 1.0.0'),
@@ -1950,14 +1960,18 @@
       fieldWrap('开源协议', licenseInput, '写入 fabric.mod.json 的 license 字段')));
 
     var descField = fieldWrap('模组简介', descArea, '显示在模组列表中的说明文字');
-    infoBodyEl.appendChild(h('div', { class: 'grid2', style: 'margin-top:12px' },
+    container.appendChild(h('div', { class: 'grid2', style: 'margin-top:12px' },
       descField,
       texturePicker({
         label: '模组图标', upload: mod.icon, optional: true,
         hint: '建议 16×16 / 32×32 PNG；写入 assets/<ns>/icon.png 并在 fabric.mod.json 中引用',
         onChange: function (u) { mod.icon = u; schedulePreview(); }
       })));
-    infoBodyEl.appendChild(h('div', { class: 'note green', text: '所有内容都保存在本页面内存中，不会上传到任何服务器；生成与打包完全在浏览器本地完成。完成后记得导出 ZIP 保存工程。' }));
+    container.appendChild(h('div', { class: 'note green', text: '所有内容都保存在本页面内存中，不会上传到任何服务器；生成与打包完全在浏览器本地完成。完成后记得导出 ZIP 保存工程。' }));
+  }
+  function renderInfo() {
+    if (!infoBodyEl) return;
+    buildModInfoForm(infoBodyEl);
   }
 
   function buildVersionSection() {
@@ -2079,6 +2093,165 @@
     return sec;
   }
 
+  // ---------------------------------------------------------------- new-mod home screen & view switching
+  var HOME_FEATURES = {
+    info: '名称、版本、作者与图标',
+    version: '锁定 MC 26.4 + Fabric 工具链',
+    items: '基础 / 食物 / 工具 / 盔甲',
+    blocks: '立方体 / 十字 / 台阶 / 楼梯',
+    recipes: '有序 3×3 网格与加工配方',
+    mobs: '人形与方块生物、掉落与生成',
+    special: '容器 / 红石 / 作物 / 祭坛',
+    mixins: '三种原版行为预设',
+    models: '用 JSON 覆盖自动模型',
+    export: '下载含 Gradle Wrapper 的 ZIP'
+  };
+  function buildHomeScreen() {
+    homeFormEl = h('div', { class: 'home-form' });
+    homeErrorsEl = h('div', { class: 'error-bar home-errors', id: 'homeErrors' });
+    homeCreateBtnEl = h('button', { class: 'btn primary big home-create-btn', type: 'button', text: '创建模组 · 进入编辑器', onclick: createModFromHome });
+    var demoBtn = h('button', { class: 'btn ghost big home-demo-btn', type: 'button', text: '载入示例模组', title: '载入一个包含全部功能类型的示例模组', onclick: function () { loadDemo(); } });
+    var formPanel = h('section', { class: 'panel home-form-panel' },
+      h('div', { class: 'sec-head' },
+        h('div', { class: 'sec-badge', text: '新' }),
+        h('div', { class: 'sec-title-wrap' },
+          h('h2', { text: '模组基本信息' }),
+          h('p', { text: '先确定模组 ID、名称、版本与包名；进入编辑器后仍可在「01 模组信息」分页中修改。' }))),
+      homeFormEl,
+      homeErrorsEl,
+      h('div', { class: 'home-actions' }, homeCreateBtnEl, demoBtn));
+
+    var featureList = h('ul', { class: 'home-feature-list' });
+    SECTIONS.forEach(function (s) {
+      featureList.appendChild(h('li', {},
+        h('span', { class: 'nav-num', text: s.num }),
+        h('span', { class: 'home-feature-text' },
+          h('span', { class: 'home-feature-label', text: s.label }),
+          h('span', { class: 'home-feature-sub', text: HOME_FEATURES[s.id] || '' }))));
+    });
+
+    var lockItems = [
+      ['MINECRAFT', '26.4'], ['FABRIC LOADER', '0.20.1'], ['FABRIC API', '0.169.4+26.4'],
+      ['FABRIC LOOM', '1.20.2'], ['GRADLE', '9.9.4（含 Wrapper）'], ['JAVA', '25']
+    ];
+    var lockGrid = h('div', { class: 'version-grid home-lock-grid' });
+    lockItems.forEach(function (kv) {
+      lockGrid.appendChild(h('div', { class: 'ver-item' }, h('div', { class: 'ver-k', text: kv[0] }), h('div', { class: 'ver-v', text: kv[1] })));
+    });
+
+    var side = h('aside', { class: 'home-side' },
+      h('div', { class: 'panel home-side-panel' },
+        h('div', { class: 'home-side-title', text: '编辑器内容分页' }),
+        featureList,
+        h('div', { class: 'home-side-tip', text: '每个分页只展示当前内容，通过左侧导航切换；右侧实时预览与导出在所有分页间共用。' })),
+      h('div', { class: 'panel home-side-panel' },
+        h('div', { class: 'home-side-title', text: '已锁定工具链' }),
+        lockGrid,
+        h('div', { class: 'home-side-tip', text: '所有生成模板均已通过 Loom 1.20.2 编译验证；导出 ZIP 内嵌 Gradle Wrapper，解压后运行 gradlew.bat build 即可构建。' })));
+
+    return h('main', { class: 'home', id: 'homeScreen', hidden: true },
+      h('div', { class: 'home-hero' },
+        h('div', { class: 'home-kicker', text: 'MINECRAFT JAVA 26.4 · FABRIC · 新建工程' }),
+        h('h1', { html: '新建<span>模组</span>' }),
+        h('p', { text: '填写模组基本信息后进入编辑器。编辑器里每个内容都是独立分页——物品、方块、配方、生物、特殊方块、Mixin、模型覆盖与生成导出各占一页，通过左侧导航切换，不再全部堆在同一个界面。' })),
+      h('div', { class: 'home-grid' }, formPanel, side));
+  }
+
+  function hasAnyContent() {
+    return !!(S.items.length || S.blocks.length || S.recipes.length || S.mobs.length || specialCount() || enabledMixinCount() || S.customModels.length);
+  }
+
+  function renderHomeForm() {
+    if (!homeFormEl) return;
+    buildModInfoForm(homeFormEl);
+    hideHomeErrors();
+    if (homeCreateBtnEl) {
+      homeCreateBtnEl.textContent = (editorStarted || hasAnyContent()) ? '保存修改 · 继续编辑' : '创建模组 · 进入编辑器';
+    }
+  }
+
+  function showHomeErrors(errors) {
+    if (!homeErrorsEl) return;
+    homeErrorsEl.replaceChildren();
+    if (!errors || !errors.length) {
+      homeErrorsEl.className = 'error-bar home-errors';
+      return;
+    }
+    homeErrorsEl.className = 'error-bar home-errors show';
+    homeErrorsEl.appendChild(h('div', { class: 'error-bar-title', text: '模组信息需要修正（' + errors.length + ' 项）' }));
+    var ul = h('ul');
+    errors.forEach(function (e) { ul.appendChild(h('li', { text: e })); });
+    homeErrorsEl.appendChild(ul);
+    if (homeErrorsEl.scrollIntoView) homeErrorsEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function hideHomeErrors() {
+    if (!homeErrorsEl) return;
+    homeErrorsEl.className = 'error-bar home-errors';
+    homeErrorsEl.replaceChildren();
+  }
+
+  function modInfoErrors() {
+    var cfg;
+    try { cfg = buildConfig(); } catch (e) { return ['构建配置失败：' + (e && e.message ? e.message : e)]; }
+    var modOnly = {
+      mod: cfg.mod, items: [], blocks: [], recipes: [], mobs: [],
+      container: null, redstone: null, crop: null, altar: null,
+      mixins: {
+        blockBreakSpeed: { enabled: false, multiplier: 2, blocks: [] },
+        itemMaxStack: { enabled: false, items: [] },
+        mobMaxHealth: { enabled: false, multiplier: 2, mobs: [] }
+      },
+      customModels: []
+    };
+    try { return Gen.validateConfig(modOnly) || []; } catch (e) { return ['校验模组信息失败：' + (e && e.message ? e.message : e)]; }
+  }
+
+  function createModFromHome() {
+    var errors = modInfoErrors();
+    if (errors.length) {
+      showHomeErrors(errors);
+      toast('请先修正模组信息', 'error');
+      return;
+    }
+    hideHomeErrors();
+    var isNew = !editorStarted;
+    editorStarted = true;
+    runPreview();
+    showView('items');
+    toast(isNew ? '已创建模组「' + (S.mod.name || S.mod.id || '未命名') + '」，开始添加内容吧' : '已保存模组信息，继续编辑', 'gold');
+  }
+
+  function updateChrome() {
+    var onHome = currentView === 'home';
+    if (homeScreenEl) homeScreenEl.hidden = !onHome;
+    if (shellEl) shellEl.hidden = onHome;
+    if (topActionsEl) topActionsEl.hidden = onHome;
+  }
+
+  function showView(id) {
+    if (id === 'home') {
+      var fromEditor = currentView !== 'home';
+      currentView = 'home';
+      if (fromEditor || !homeFormEl || !homeFormEl.childElementCount) renderHomeForm();
+      else hideHomeErrors();
+      Object.keys(sectionEls).forEach(function (k) { sectionEls[k].hidden = true; });
+      updateChrome();
+      updateNavActive(null);
+      closePreviewDrawer();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (!sectionEls[id]) return;
+    var prev = currentView;
+    currentView = id;
+    Object.keys(sectionEls).forEach(function (k) { sectionEls[k].hidden = k !== id; });
+    if (id === 'info' && prev !== 'info') renderInfo();
+    updateChrome();
+    updateNavActive(id);
+    closePreviewDrawer();
+    window.scrollTo(0, 0);
+  }
+
   // ---------------------------------------------------------------- topbar / sidebar / preview
   function updateCounts() {
     SECTIONS.forEach(function (s) {
@@ -2112,19 +2285,8 @@
 
   function updateNavActive(id) {
     document.querySelectorAll('.nav-item').forEach(function (b) {
-      b.classList.toggle('active', b.dataset.target === id);
+      b.classList.toggle('active', !!id && b.dataset.target === id);
     });
-  }
-  function onScrollSpy() {
-    var current = 'info';
-    var marker = window.scrollY + 140;
-    SECTIONS.forEach(function (s) {
-      var el = document.getElementById('sec-' + s.id);
-      if (!el) return;
-      var top = el.getBoundingClientRect().top + window.scrollY;
-      if (top <= marker) current = s.id;
-    });
-    updateNavActive(current);
   }
 
   function openPreviewDrawer() {
@@ -2139,21 +2301,28 @@
   }
 
   function buildTopbar() {
+    topActionsEl = h('div', { class: 'top-actions' },
+      h('span', { class: 'status-chip', id: 'statusChip' }, h('span', { class: 'dot' }), h('span', { id: 'statusText', text: '正在生成…' })),
+      h('button', { class: 'btn ghost small', type: 'button', text: '载入示例', title: '载入一个包含全部功能类型的示例模组', onclick: loadDemo }),
+      h('button', { class: 'btn ghost small preview-toggle', type: 'button', text: '文件预览', onclick: openPreviewDrawer }),
+      h('button', { class: 'btn primary small export-btn', type: 'button', text: '导出 ZIP', onclick: exportZip }));
     return h('header', { class: 'topbar' },
       h('div', { class: 'brand' },
         h('div', { class: 'brand-logo', html: LOGO_SVG }),
         h('div', { class: 'brand-text' },
           h('div', { class: 'brand-title', html: 'Minecraft <span>Mod Creation</span>' }),
           h('div', { class: 'brand-sub', text: 'Minecraft Java 26.4 · Fabric 纯前端模组工程生成器' }))),
-      h('div', { class: 'top-actions' },
-        h('span', { class: 'status-chip', id: 'statusChip' }, h('span', { class: 'dot' }), h('span', { id: 'statusText', text: '正在生成…' })),
-        h('button', { class: 'btn ghost small', type: 'button', text: '载入示例', title: '载入一个包含全部功能类型的示例模组', onclick: loadDemo }),
-        h('button', { class: 'btn ghost small preview-toggle', type: 'button', text: '文件预览', onclick: openPreviewDrawer }),
-        h('button', { class: 'btn primary small export-btn', type: 'button', text: '导出 ZIP', onclick: exportZip })));
+      topActionsEl);
   }
 
   function buildSidebar() {
     var nav = h('nav', { class: 'nav' });
+    var homeItem = h('button', { class: 'nav-item nav-home', type: 'button', title: '返回首页 / 新建模组' },
+      h('span', { class: 'nav-num', text: '新' }),
+      h('span', { class: 'nav-label', text: '新建模组' }));
+    homeItem.addEventListener('click', function () { showView('home'); });
+    nav.appendChild(homeItem);
+    nav.appendChild(h('div', { class: 'nav-sep' }));
     SECTIONS.forEach(function (s) {
       var item = h('button', { class: 'nav-item', type: 'button', dataset: null }, '');
       item.dataset.target = s.id;
@@ -2162,16 +2331,12 @@
       var cnt = h('span', { class: 'nav-count', id: 'nav-count-' + s.id, text: '0' });
       if (!s.count) cnt.style.display = 'none';
       item.appendChild(cnt);
-      item.addEventListener('click', function () {
-        var el = document.getElementById('sec-' + s.id);
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        updateNavActive(s.id);
-      });
+      item.addEventListener('click', function () { showView(s.id); });
       nav.appendChild(item);
     });
     var tip = h('div', { class: 'side-tip' });
-    tip.innerHTML = '<b>已锁定工具链</b><br>Minecraft 26.4 · Fabric Loader 0.20.1<br>Fabric API 0.169.4+26.4<br>Loom 1.20.2 · Gradle 9.9.4 · Java 25<br><br>所有生成模板均已通过 Loom 编译验证；下载 ZIP 后本地运行 <code>gradlew.bat build</code> 即可构建。';
-    return h('aside', { class: 'sidebar' }, h('div', { class: 'side-panel' }, h('div', { class: 'side-title', text: '工程内容' }), nav, tip));
+    tip.innerHTML = '<b>已锁定工具链</b><br>Minecraft 26.4 · Fabric Loader 0.20.1<br>Fabric API 0.169.4+26.4<br>Loom 1.20.2 · Gradle 9.9.4 · Java 25<br><br>每个分页只显示当前内容；右侧实时预览与导出在所有分页间共用。';
+    return h('aside', { class: 'sidebar' }, h('div', { class: 'side-panel' }, h('div', { class: 'side-title', text: '工程内容 · 分页' }), nav, tip));
   }
 
   function buildPreviewPanel() {
@@ -2538,6 +2703,8 @@
       renderModels();
       updateCounts();
       runPreview();
+      editorStarted = true;
+      if (currentView === 'home') showView('items');
       toast('已载入示例模组「红宝石模组」，包含全部功能类型', 'gold');
     } catch (e) {
       toast('载入示例失败：' + (e && e.message ? e.message : e), 'error');
@@ -2561,8 +2728,11 @@
     document.body.appendChild(datalists);
 
     app.appendChild(buildTopbar());
+    homeScreenEl = buildHomeScreen();
+    app.appendChild(homeScreenEl);
 
-    var shell = h('div', { class: 'shell' });
+    var shell = h('div', { class: 'shell', id: 'editorShell' });
+    shellEl = shell;
     shell.appendChild(buildSidebar());
 
     var content = h('main', { class: 'content' });
@@ -2598,9 +2768,8 @@
     app.appendChild(footer);
 
     updateCounts();
-    updateNavActive('info');
-    window.addEventListener('scroll', onScrollSpy, { passive: true });
-    window.addEventListener('resize', onScrollSpy);
+    renderHomeForm();
+    showView('home');
 
     // initial preview (minimal valid project)
     updateDatalists();
