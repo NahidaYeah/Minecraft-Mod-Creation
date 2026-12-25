@@ -4,7 +4,7 @@
 
 当前仅面向并锁定 **Minecraft Java 26.4 + Fabric** 工具链，所有 Java 模板均已用 Loom 对 26.4 实际编译验证。
 
-- 在线体验（启用 GitHub Pages 后）：<https://nahidayeah.github.io/Minecraft-Mod-Creation/>
+- 在线体验（GitHub Pages）：<https://nahidayeah.github.io/Minecraft-Mod-Creation/>
 - 本地使用：下载仓库后直接双击打开根目录的 [`index.html`](index.html)（单文件，离线可用）。
 
 > 本项目与 Mojang Studios / Microsoft 无关；Minecraft 是 Mojang Studios 的商标。
@@ -172,14 +172,12 @@ const errors = ModGen.validateConfig(config);
 const files = ModGen.generateProject(config, wrapper); // { '相对路径': 字符串或 Uint8Array }
 ```
 
-## 启用 GitHub Pages
+## GitHub Pages
 
-仓库已包含根目录 `index.html` 与 `.nojekyll`，开启 Pages 即可访问：
+仓库已包含根目录 `index.html` 与 `.nojekyll`，并已通过 **Settings → Pages → Deploy from a branch（`main` / `/ (root)`）** 启用 GitHub Pages：
 
-1. 打开仓库 **Settings → Pages**。
-2. **Build and deployment → Source** 选择 **Deploy from a branch**。
-3. **Branch** 选择 `main`，目录选择 `/ (root)`，点击 **保存**。
-4. 等待约 1–2 分钟后访问 <https://nahidayeah.github.io/Minecraft-Mod-Creation/>。
+- 访问地址：<https://nahidayeah.github.io/Minecraft-Mod-Creation/>
+- 若需自行重新配置：打开仓库 **Settings → Pages**，**Source** 选择 **Deploy from a branch**，**Branch** 选择 `main` 与 `/ (root)` 后点击 **Save**，等待约 1–2 分钟即可。
 
 ## 验证情况与已知边界
 
