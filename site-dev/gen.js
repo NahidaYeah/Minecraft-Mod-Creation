@@ -1,4 +1,4 @@
-/* Minecraft Mod Creation - Fabric 26.4 project generator (pure JS, browser + Node). */
+/* Minecraft Mod Creator - Fabric 26.4 project generator (pure JS, browser + Node). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ModGen = factory();

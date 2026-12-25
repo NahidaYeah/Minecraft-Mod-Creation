@@ -8,7 +8,7 @@
 
   function defaultState() {
     return {
-      mod: { id: 'mymod', name: '我的模组', version: '1.0.0', package: 'com.example.mymod', authors: '', description: '用 Minecraft Mod Creation 生成的 Fabric 模组。', license: 'MIT', icon: null },
+      mod: { id: 'mymod', name: '我的模组', version: '1.0.0', package: 'com.example.mymod', authors: '', description: '用 Minecraft Mod Creator 生成的 Fabric 模组。', license: 'MIT', icon: null },
       items: [], blocks: [], recipes: [], mobs: [],
       container: null, redstone: null, crop: null, altar: null,
       mixins: {
@@ -3289,7 +3289,7 @@
       h('div', { class: 'brand clickable', role: 'button', tabindex: '0', title: '返回主界面（查看已保存的模组）', onclick: goHub, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHub(); } } },
         h('div', { class: 'brand-logo', html: LOGO_SVG }),
         h('div', { class: 'brand-text' },
-          h('div', { class: 'brand-title', html: 'Minecraft <span>Mod Creation</span>' }),
+          h('div', { class: 'brand-title', html: 'Minecraft <span>Mod Creator</span>' }),
           h('div', { class: 'brand-sub', text: 'Minecraft Java 26.4 · Fabric 纯前端模组工程生成器' }))),
       topActionsEl);
   }
@@ -3643,7 +3643,7 @@
       var tChestGui = demoGuiTexture();
 
       S.mod.id = 'rubymod'; S.mod.name = '红宝石模组'; S.mod.version = '1.0.0'; S.mod.package = 'com.example.rubymod';
-      S.mod.authors = 'Mod Creation'; S.mod.description = '使用 Minecraft Mod Creation 生成的示例模组：红宝石装备、矿石、作物、容器、红石灯、祭坛与生物。'; S.mod.license = 'MIT'; S.mod.icon = tIcon;
+      S.mod.authors = 'Mod Creator'; S.mod.description = '使用 Minecraft Mod Creator 生成的示例模组：红宝石装备、矿石、作物、容器、红石灯、祭坛与生物。'; S.mod.license = 'MIT'; S.mod.icon = tIcon;
       lastAutoPkg = 'com.example.rubymod'; lastNs = 'rubymod';
 
       S.items = [
@@ -3771,7 +3771,7 @@
     app.appendChild(h('div', { class: 'toasts', id: 'toasts' }));
 
     var footer = h('footer', { class: 'footer' },
-      h('span', { html: '<b>Minecraft Mod Creation</b> · 纯前端 Fabric 26.4 模组工程生成器 · 所有生成代码均通过 Loom 1.20.2 编译验证' }),
+      h('span', { html: '<b>Minecraft Mod Creator</b> · 纯前端 Fabric 26.4 模组工程生成器 · 所有生成代码均通过 Loom 1.20.2 编译验证' }),
       h('span', { html: '工具链：<code>MC 26.4</code> · <code>Fabric Loader 0.20.1</code> · <code>Fabric API 0.169.4+26.4</code> · <code>Loom 1.20.2</code> · <code>Gradle 9.9.4</code> · <code>Java 25</code>' }));
     app.appendChild(footer);
 
