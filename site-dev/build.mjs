@@ -1,4 +1,4 @@
-// Builds the single-file static site. Default output: site/index.html (inlines CSS, generator, wrapper data, app).
+// Builds the single-file static site. Default output: site/index.html (inlines CSS, generator, wrapper data, vanilla item + recipe data, app).
 // Optional CLI arg: output path relative to the project root, e.g. `node site-dev/build.mjs index.html`.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +12,7 @@ const OUT_DIR = path.join(ROOT, 'site');
 const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
 const gen = fs.readFileSync(path.join(__dirname, 'gen.js'), 'utf8');
 const vanilla = fs.readFileSync(path.join(__dirname, 'vanilla-data.js'), 'utf8');
+const vanillaRecipes = fs.readFileSync(path.join(__dirname, 'vanilla-recipes.js'), 'utf8');
 const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
 const wrapper = {
   gradlew: fs.readFileSync(path.join(WRAP, 'gradlew'), 'utf8'),
@@ -51,6 +52,9 @@ ${safeInline(gen)}
 </script>
 <script>
 ${safeInline(vanilla)}
+</script>
+<script>
+${safeInline(vanillaRecipes)}
 </script>
 <script>
 ${safeInline(app)}
