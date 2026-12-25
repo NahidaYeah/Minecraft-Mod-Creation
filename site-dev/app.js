@@ -613,8 +613,23 @@
     });
     dl.appendChild(frag);
   }
+  var lastDatalistSig = null;
   function updateDatalists() {
     var ns = S.mod.id || 'mymod';
+    var sigParts = [ns];
+    function sigEntry(x) { if (x) sigParts.push((x.id || '') + '\u0001' + (x.name || '') + '\u0001' + (x.shape || '')); }
+    S.items.forEach(sigEntry);
+    S.blocks.forEach(sigEntry);
+    if (S.crop) sigParts.push('crop:' + (S.crop.id || '') + ':' + (S.crop.seedsId || '') + ':' + (S.crop.seedsName || ''));
+    sigEntry(S.container);
+    sigEntry(S.redstone);
+    sigEntry(S.altar);
+    (S.crafters || []).forEach(sigEntry);
+    (S.rituals || []).forEach(sigEntry);
+    S.mobs.forEach(function (m) { sigParts.push('mob:' + (m.id || '') + '\u0001' + (m.name || '') + '\u0001' + (m.spawnEgg ? '1' : '0')); });
+    var sig = sigParts.join('\u0002');
+    if (sig === lastDatalistSig) return;
+    lastDatalistSig = sig;
     var ing = [];
     ourEntries().forEach(function (e) { ing.push({ value: e.id, label: e.label }); });
     VANILLA_SEARCH.forEach(function (v) { ing.push({ value: 'minecraft:' + v.id, label: v.name }); });
@@ -2641,7 +2656,7 @@
     return wrapperCache;
   }
 
-  var runPreviewDebounced = debounce(function () { runPreview(); }, 200);
+  var runPreviewDebounced = debounce(function () { runPreview(); }, 500);
   function schedulePreview() {
     markDirtyForAutosave();
     runPreviewDebounced();
@@ -2725,9 +2740,9 @@
     }
     if (pv.cmdText) {
       pv.cmdPlain = 'cd ' + id + '-fabric-26.4\nbuild-jar.bat          # Windows 一键构建\n./build-jar.sh         # macOS / Linux 一键构建\n# 手动构建: gradlew.bat build / ./gradlew build\n# 构建产物: output/' + id + '-' + ver + '.jar';
-      pv.cmdText.textContent = pv.cmdPlain;
+      if (pv.cmdText.textContent !== pv.cmdPlain) pv.cmdText.textContent = pv.cmdPlain;
     }
-    if (pv.tree) renderTree();
+    if (pv.tree && computePreviewTreeSig() !== previewTreeSig) renderTree();
     if (pv.fileBox) renderFilePreview();
     if (pv.exportInfo) {
       pv.exportInfo.textContent = '将导出：' + id + '-' + ver + '-fabric-26.4-project.zip' + (files ? '（约 ' + formatSize(filesSize(files)) + '，含 Gradle Wrapper 与一键构建脚本，打包后下载）' : '');
@@ -2771,8 +2786,14 @@
     return c;
   }
 
+  var previewTreeSig = '';
+  function computePreviewTreeSig() {
+    if (!lastFiles) return 'none|' + fileSearch + '|' + (previewPath || '');
+    return 'files:' + Object.keys(lastFiles).sort().join('\n') + '|q:' + fileSearch + '|p:' + (previewPath || '');
+  }
   function renderTree() {
     if (!pv.tree) return;
+    previewTreeSig = computePreviewTreeSig();
     pv.tree.replaceChildren();
     if (!lastFiles) {
       pv.tree.appendChild(h('div', { class: 'tree-empty', text: '修复配置问题后，这里会显示完整工程文件树。' }));
@@ -3065,12 +3086,19 @@
     }
     return btoa(parts.join(''));
   }
+  var uploadB64Cache = typeof WeakMap === 'function' ? new WeakMap() : null;
   function serializeUpload(up) {
     if (!up) return null;
     var b64 = '';
     try {
-      if (up.bytes && up.bytes.length) b64 = bytesToBase64(up.bytes);
-      else if (typeof up.url === 'string' && up.url.indexOf('data:') === 0) b64 = up.url.split(',')[1] || '';
+      if (up.bytes && up.bytes.length) {
+        var cached = uploadB64Cache ? uploadB64Cache.get(up) : null;
+        if (cached && cached.bytes === up.bytes) b64 = cached.b64;
+        else {
+          b64 = bytesToBase64(up.bytes);
+          if (uploadB64Cache) uploadB64Cache.set(up, { bytes: up.bytes, b64: b64 });
+        }
+      } else if (typeof up.url === 'string' && up.url.indexOf('data:') === 0) b64 = up.url.split(',')[1] || '';
     } catch (e) { b64 = ''; }
     return { name: up.name || 'texture.png', b64: b64, width: up.width || 0, height: up.height || 0, square: up.square !== false, warn: up.warn || '' };
   }
@@ -3317,12 +3345,12 @@
     if (loadingProject || !editorStarted || !currentUid) return;
     if (currentView === 'hub' || currentView === 'new') return;
     editSeq++;
-    setSaveState('dirty');
+    if (saveState !== 'dirty') setSaveState('dirty');
     if (autosaveTimer) clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(function () {
       autosaveTimer = null;
       saveCurrentProject({ silent: true });
-    }, 480);
+    }, 2000);
   }
   function saveCurrentProject(opts) {
     opts = opts || {};
@@ -3331,7 +3359,6 @@
     var mySeq = editSeq;
     var built = buildProjectRecord();
     projectSummaries = mergeSummaries([built.summary], projectSummaries);
-    writePendingRecord(built.rec, built.summary);
     setSaveState('saving');
     return saveStoredRecord(built.rec, built.summary).then(function () {
       if (currentUid === built.rec.uid) {
@@ -4601,15 +4628,14 @@
     updateDatalists();
     runPreview();
 
-    window.addEventListener('pagehide', function () {
+    function flushOnLeave() {
+      if (!editorStarted || !currentUid || saveState === 'saved') return;
       flushStateToPending();
-      if (editorStarted && currentUid && saveState !== 'saved') saveCurrentProject({ silent: true });
-    });
+      saveCurrentProject({ silent: true });
+    }
+    window.addEventListener('pagehide', flushOnLeave);
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'hidden') {
-        flushStateToPending();
-        if (editorStarted && currentUid && saveState !== 'saved') saveCurrentProject({ silent: true });
-      }
+      if (document.visibilityState === 'hidden') flushOnLeave();
     });
     document.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S')) {
