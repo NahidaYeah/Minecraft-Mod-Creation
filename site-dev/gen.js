@@ -392,6 +392,205 @@
     return { variants: variants };
   }
 
+  // ---------------------------------------------------------------- crafter GUI background generator
+  var CRAFTER_GUI_W = 176;
+  var CRAFTER_GUI_H = 166;
+  // 0 transparent, 1 black, 2 white, 3 panel, 4 panel shadow, 5 slot fill, 6 slot dark
+  var CRAFTER_GUI_PALETTE = [
+    [0, 0, 0, 0], [0, 0, 0, 255], [255, 255, 255, 255], [198, 198, 198, 255],
+    [85, 85, 85, 255], [139, 139, 139, 255], [55, 55, 55, 255]
+  ];
+  function crafterLayout(c) {
+    function coord(v, d) {
+      var n = v === undefined || v === null || v === '' ? d : Number(v);
+      return Math.max(8, Math.round(isFinite(n) ? n : d));
+    }
+    return {
+      cols: clamp(ji(c && c.cols, 3), 1, 6),
+      rows: clamp(ji(c && c.rows, 3), 1, 4),
+      gridX: coord(c && c.gridX, 30),
+      gridY: coord(c && c.gridY, 17),
+      resultX: coord(c && c.resultX, 124),
+      resultY: coord(c && c.resultY, 35)
+    };
+  }
+  function isDefaultCrafterLayout(c) {
+    var l = crafterLayout(c);
+    return l.cols === 3 && l.rows === 3 && l.gridX === 30 && l.gridY === 17 && l.resultX === 124 && l.resultY === 35;
+  }
+  function adler32(bytes) {
+    var a = 1, b = 0;
+    for (var i = 0; i < bytes.length; i++) {
+      a = (a + bytes[i]) % 65521;
+      b = (b + a) % 65521;
+    }
+    return ((b << 16) | a) >>> 0;
+  }
+  function pngChunk(type, data) {
+    var len = data.length;
+    var out = new Uint8Array(12 + len);
+    out[0] = (len >>> 24) & 255;
+    out[1] = (len >>> 16) & 255;
+    out[2] = (len >>> 8) & 255;
+    out[3] = len & 255;
+    for (var i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+    if (len) out.set(data, 8);
+    var crc = crc32(out.subarray(4, 8 + len));
+    out[8 + len] = (crc >>> 24) & 255;
+    out[9 + len] = (crc >>> 16) & 255;
+    out[10 + len] = (crc >>> 8) & 255;
+    out[11 + len] = crc & 255;
+    return out;
+  }
+  function encodeIndexedPng(width, height, palette, pixels) {
+    var ihdr = new Uint8Array(13);
+    ihdr[0] = (width >>> 24) & 255;
+    ihdr[1] = (width >>> 16) & 255;
+    ihdr[2] = (width >>> 8) & 255;
+    ihdr[3] = width & 255;
+    ihdr[4] = (height >>> 24) & 255;
+    ihdr[5] = (height >>> 16) & 255;
+    ihdr[6] = (height >>> 8) & 255;
+    ihdr[7] = height & 255;
+    ihdr[8] = 8; // bit depth
+    ihdr[9] = 3; // indexed color
+    var plte = new Uint8Array(palette.length * 3);
+    for (var i = 0; i < palette.length; i++) {
+      plte[i * 3] = palette[i][0];
+      plte[i * 3 + 1] = palette[i][1];
+      plte[i * 3 + 2] = palette[i][2];
+    }
+    var trns = new Uint8Array([palette[0][3] & 255]);
+    var stride = width + 1;
+    var raw = new Uint8Array(stride * height);
+    for (var y = 0; y < height; y++) {
+      var rowOff = y * stride;
+      raw[rowOff] = 0;
+      raw.set(pixels.subarray(y * width, (y + 1) * width), rowOff + 1);
+    }
+    var blocks = [];
+    var pos = 0;
+    do {
+      var len = Math.min(65535, raw.length - pos);
+      var block = new Uint8Array(5 + len);
+      block[0] = (pos + len >= raw.length) ? 1 : 0;
+      block[1] = len & 255;
+      block[2] = (len >>> 8) & 255;
+      block[3] = (~len) & 255;
+      block[4] = ((~len) >>> 8) & 255;
+      block.set(raw.subarray(pos, pos + len), 5);
+      blocks.push(block);
+      pos += len;
+    } while (pos < raw.length);
+    var idatLen = 2 + 4;
+    for (var bi = 0; bi < blocks.length; bi++) idatLen += blocks[bi].length;
+    var idat = new Uint8Array(idatLen);
+    var p = 0;
+    idat[p++] = 0x78;
+    idat[p++] = 0x01;
+    for (var bj = 0; bj < blocks.length; bj++) {
+      idat.set(blocks[bj], p);
+      p += blocks[bj].length;
+    }
+    var ad = adler32(raw);
+    idat[p++] = (ad >>> 24) & 255;
+    idat[p++] = (ad >>> 16) & 255;
+    idat[p++] = (ad >>> 8) & 255;
+    idat[p++] = ad & 255;
+    var parts = [
+      new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+      pngChunk('IHDR', ihdr),
+      pngChunk('PLTE', plte),
+      pngChunk('tRNS', trns),
+      pngChunk('IDAT', idat),
+      pngChunk('IEND', new Uint8Array(0))
+    ];
+    var total = 0;
+    for (var pi = 0; pi < parts.length; pi++) total += parts[pi].length;
+    var out = new Uint8Array(total);
+    var off = 0;
+    for (var pj = 0; pj < parts.length; pj++) {
+      out.set(parts[pj], off);
+      off += parts[pj].length;
+    }
+    return out;
+  }
+  function buildCrafterGuiPng(cols, rows, gridX, gridY, resultX, resultY) {
+    var W = CRAFTER_GUI_W, H = CRAFTER_GUI_H;
+    var pix = new Uint8Array(W * H);
+    function set(x, y, c) {
+      if (x >= 0 && x < W && y >= 0 && y < H) pix[y * W + x] = c;
+    }
+    function rect(x, y, w, h, c) {
+      if (w <= 0 || h <= 0) return;
+      for (var yy = Math.max(0, y); yy < Math.min(H, y + h); yy++) {
+        for (var xx = Math.max(0, x); xx < Math.min(W, x + w); xx++) pix[yy * W + xx] = c;
+      }
+    }
+    // panel (matches vanilla 176x166 rounded bevel)
+    rect(2, 0, 171, 1, 1);
+    set(1, 1, 1); rect(2, 1, 171, 1, 2); set(173, 1, 1);
+    set(0, 2, 1); rect(1, 2, 172, 1, 2); set(173, 2, 3); set(174, 2, 1);
+    set(0, 3, 1); rect(1, 3, 3, 1, 2); rect(4, 3, 169, 1, 3); rect(173, 3, 2, 1, 4); set(175, 3, 1);
+    rect(0, 4, 1, 158, 1); rect(1, 4, 2, 158, 2); rect(3, 4, 170, 158, 3); rect(173, 4, 2, 158, 4); rect(175, 4, 1, 158, 1);
+    set(0, 162, 1); rect(1, 162, 2, 1, 2); rect(3, 162, 169, 1, 3); rect(172, 162, 3, 1, 4); set(175, 162, 1);
+    set(1, 163, 1); set(2, 163, 3); rect(3, 163, 172, 1, 4); set(175, 163, 1);
+    set(2, 164, 1); rect(3, 164, 171, 1, 4); set(174, 164, 1);
+    rect(3, 165, 171, 1, 1);
+    function slot(x, y) {
+      var fx = x - 1, fy = y - 1;
+      rect(fx, fy, 18, 18, 5);
+      rect(fx, fy, 17, 1, 6);
+      rect(fx, fy, 1, 17, 6);
+      rect(x + 16, y, 1, 17, 2);
+      rect(x, y + 16, 17, 1, 2);
+    }
+    function bigSlot(x, y) {
+      var fx = x - 5, fy = y - 5;
+      rect(fx, fy, 26, 26, 5);
+      rect(fx, fy, 25, 1, 6);
+      rect(fx, fy, 1, 25, 6);
+      rect(fx + 25, fy + 1, 1, 25, 2);
+      rect(fx + 1, fy + 25, 25, 1, 2);
+    }
+    // player inventory (3x9 + hotbar)
+    for (var ir = 0; ir < 3; ir++) {
+      for (var ic = 0; ic < 9; ic++) slot(8 + ic * 18, 84 + ir * 18);
+    }
+    for (var hc = 0; hc < 9; hc++) slot(8 + hc * 18, 142);
+    var l = crafterLayout({ cols: cols, rows: rows, gridX: gridX, gridY: gridY, resultX: resultX, resultY: resultY });
+    var gx = l.gridX, gy = l.gridY, rx = l.resultX, ry = l.resultY;
+    // crafting grid
+    for (var gr = 0; gr < l.rows; gr++) {
+      for (var gc = 0; gc < l.cols; gc++) slot(gx + gc * 18, gy + gr * 18);
+    }
+    var gridL = gx - 1, gridR = gx + l.cols * 18 - 2, gridT = gy - 1, gridB = gy + l.rows * 18 - 2;
+    // result slot: use vanilla 26x26 frame when it fits and does not overlap grid/inventory
+    var bigOk = rx - 5 >= 3 && rx + 20 <= 172 && ry - 5 >= 3 && ry + 20 <= 82 &&
+      !(rx - 5 <= gridR && rx + 20 >= gridL && ry - 5 <= gridB && ry + 20 >= gridT);
+    if (bigOk) bigSlot(rx, ry); else slot(rx, ry);
+    // arrow between grid and result (only when result is to the right of the grid)
+    var resL = bigOk ? rx - 5 : rx - 1;
+    var gapW = resL - gridR - 1;
+    var arrowCy = ry + 8;
+    if (rx > gx && gapW >= 12 && arrowCy >= gridT - 2 && arrowCy <= gridB + 2) {
+      var total = Math.min(22, gapW);
+      var headH = total >= 18 ? 15 : 11;
+      var headW = total >= 18 ? 8 : 6;
+      var half = (headH - 1) / 2;
+      var cy = clamp(arrowCy, 3 + half, 161 - half);
+      var cx = Math.round((gridR + resL) / 2);
+      var x0 = clamp(cx - Math.floor(total / 2), gridR + 1, resL - total);
+      var baseX = x0 + total - headW;
+      rect(x0, cy - 1, baseX - x0, 3, 5);
+      for (var dy = -half; dy <= half; dy++) {
+        var hw = Math.max(1, headW - Math.ceil(Math.abs(dy) * headW / (half + 1)));
+        rect(baseX, cy + dy, hw, 1, 5);
+      }
+    }
+    return encodeIndexedPng(W, H, CRAFTER_GUI_PALETTE, pix);
+  }
+
   // ---------------------------------------------------------------- main generator
   function generateProject(config, wrapper) {
     var errors = validateConfig(config);
@@ -966,7 +1165,7 @@
       var cprops = propsExpr(container.id, { hardness: container.hardness === undefined ? 2.5 : Number(container.hardness), resistance: container.resistance === undefined ? 2.5 : Number(container.resistance), sound: container.sound || 'wood', light: 0, requiresTool: false, extra: [] });
       blockBody.push('        ' + cfid + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + container.id + '"), new StorageBlock(' + cprops + '));');
       blockBody.push('        ' + cfid + '_ITEM = registerBlockItem("' + container.id + '", ' + cfid + ');');
-      if (container.guiTexture) {
+      if (hasBytes(container.guiTexture)) {
         addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + container.id + '.png', container.guiTexture);
       }
     }
@@ -1054,8 +1253,12 @@
       blockFields.push('    public static Block ' + cfid2 + ';');
       blockFields.push('    public static BlockItem ' + cfid2 + '_ITEM;');
       addBytes('src/main/resources/assets/' + ns + '/textures/block/' + c.id + '.png', c.texture);
-      if (c.guiTexture) {
+      var clayout = crafterLayout(c);
+      if (hasBytes(c.guiTexture)) {
         addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + c.id + '.png', c.guiTexture);
+      } else if (!isDefaultCrafterLayout(c)) {
+        addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + c.id + '.png',
+          buildCrafterGuiPng(clayout.cols, clayout.rows, clayout.gridX, clayout.gridY, clayout.resultX, clayout.resultY));
       }
       addJson('src/main/resources/assets/' + ns + '/blockstates/' + c.id + '.json', { variants: { '': { model: ns + ':block/' + c.id } } });
       addJson('src/main/resources/assets/' + ns + '/models/block/' + c.id + '.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + c.id } });
@@ -2925,9 +3128,13 @@
       });
 
       if (container) {
-        var guiExpr = container.guiTexture
+        var storageCustomGui = hasBytes(container.guiTexture);
+        var guiExpr = storageCustomGui
           ? 'Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "textures/gui/container/' + container.id + '.png")'
           : 'Identifier.withDefaultNamespace("textures/gui/container/dispenser.png")';
+        var storageBlit = storageCustomGui
+          ? '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight);\n'
+          : '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);\n';
         add(cp + 'StorageScreen.java',
           'package ' + pkg + '.client;\n\n' +
           'import net.minecraft.client.gui.GuiGraphicsExtractor;\n' +
@@ -2951,7 +3158,7 @@
           '    @Override\n' +
           '    public void extractBackground(GuiGraphicsExtractor graphics) {\n' +
           '        super.extractBackground(graphics);\n' +
-          '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);\n' +
+          storageBlit +
           '    }\n' +
           '}\n');
         clientInitLines.push('        Registry.register(BuiltInClientRegistries.MENU_SCREEN, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + container.id + '"), (MenuScreens.ScreenConstructor<StorageMenu, StorageScreen>) (menu, inventory, title) -> new StorageScreen(menu, inventory, title));');
@@ -2961,9 +3168,13 @@
         var scpcl = pascal(c.id);
         var scmenu = scpcl + 'CrafterMenu';
         var scscreen = scpcl + 'CrafterScreen';
-        var guiExpr = c.guiTexture
+        var crafterCustomGui = hasBytes(c.guiTexture) || !isDefaultCrafterLayout(c);
+        var guiExpr = crafterCustomGui
           ? 'Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "textures/gui/container/' + c.id + '.png")'
           : 'Identifier.withDefaultNamespace("textures/gui/container/crafting_table.png")';
+        var crafterBlit = crafterCustomGui
+          ? '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight);\n'
+          : '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);\n';
         add(cp + scscreen + '.java',
           'package ' + pkg + '.client;\n\n' +
           'import net.minecraft.client.gui.GuiGraphicsExtractor;\n' +
@@ -2987,7 +3198,7 @@
           '    @Override\n' +
           '    public void extractBackground(GuiGraphicsExtractor graphics) {\n' +
           '        super.extractBackground(graphics);\n' +
-          '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);\n' +
+          crafterBlit +
           '    }\n' +
           '}\n');
         clientInitLines.push('        Registry.register(BuiltInClientRegistries.MENU_SCREEN, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + c.id + '"), (MenuScreens.ScreenConstructor<' + scmenu + ', ' + scscreen + '>) (menu, inventory, title) -> new ' + scscreen + '(menu, inventory, title));');
@@ -3120,6 +3331,9 @@
     modClassName: modClassName,
     validateConfig: validateConfig,
     generateProject: generateProject,
-    makeZip: makeZip
+    makeZip: makeZip,
+    crafterLayout: crafterLayout,
+    isDefaultCrafterLayout: isDefaultCrafterLayout,
+    buildCrafterGuiPng: buildCrafterGuiPng
   };
 });

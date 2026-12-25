@@ -259,7 +259,7 @@
     return arr;
   }
 
-  function readPngFile(file) {
+  function readPngFile(file, guiMode) {
     return new Promise(function (resolve, reject) {
       if (!file) { reject(new Error('未选择文件')); return; }
       var nameOk = /\.png$/i.test(file.name || '');
@@ -279,8 +279,14 @@
         img.onload = function () {
           var w = img.naturalWidth, hh = img.naturalHeight;
           var warn = '';
-          if (w !== hh) warn = '非正方形贴图（' + w + '×' + hh + '），可能导致显示异常；建议使用 16×16 或 32×32 正方形 PNG';
-          else if (w !== 16 && w !== 32 && w !== 64) warn = '尺寸 ' + w + '×' + hh + '，建议 16×16 / 32×32（仍可使用）';
+          if (guiMode) {
+            if (hh > 0 && Math.abs(w / hh - 176 / 166) > 0.02) {
+              warn = '图片比例为 ' + w + '×' + hh + '，并非 176×166（176:166）；显示时会拉伸铺满 176×166 界面';
+            }
+          } else {
+            if (w !== hh) warn = '非正方形贴图（' + w + '×' + hh + '），可能导致显示异常；建议使用 16×16 或 32×32 正方形 PNG';
+            else if (w !== 16 && w !== 32 && w !== 64) warn = '尺寸 ' + w + '×' + hh + '，建议 16×16 / 32×32（仍可使用）';
+          }
           if (bytes.length > 1024 * 1024) warn = (warn ? warn + '；' : '') + '文件超过 1MB，可能拖慢游戏加载';
           resolve({ name: file.name || 'texture.png', bytes: bytes, url: url, width: w, height: hh, square: w === hh, warn: warn });
         };
@@ -331,7 +337,7 @@
     fileInput.addEventListener('change', function () {
       var f = fileInput.files && fileInput.files[0];
       if (!f) return;
-      readPngFile(f).then(function (u) {
+      readPngFile(f, !!opts.guiMode).then(function (u) {
         up = u;
         paint();
         opts.onChange(u);
@@ -2085,7 +2091,7 @@
     // container
     var cBody;
     if (!S.container) {
-      cBody = h('div', {}, h('div', { class: 'note', text: '9 格简单储物方块：右键打开容器界面，支持存入/取出物品与快捷移动；界面背景可自定义为 176×166 的 PNG。' }),
+      cBody = h('div', {}, h('div', { class: 'note', text: '9 格简单储物方块：右键打开容器界面，支持存入/取出物品与快捷移动；界面背景可自定义为 176×166 PNG（其他比例会拉伸铺满界面）。' }),
         h('button', { class: 'btn primary small', type: 'button', text: '启用储物容器方块', onclick: function () { S.container = newContainer(); openCards['sp_container'] = true; renderSpecial(); refreshStructure(); } }));
     } else {
       var c = S.container;
@@ -2096,7 +2102,7 @@
           selectField('放置音效', c, 'sound', SOUND_OPTS)),
         h('div', { class: 'grid4', style: 'margin-top:12px' },
           texturePicker({ label: '方块材质', upload: c.texture, required: true, onChange: function (u) { c.texture = u; renderSpecial(); refreshStructure(); } }),
-          texturePicker({ label: '界面背景', upload: c.guiTexture, optional: true, hint: '建议 176×166 PNG；留空使用原版发射器界面背景', onChange: function (u) { c.guiTexture = u; schedulePreview(); } }),
+          texturePicker({ label: '界面背景', upload: c.guiTexture, optional: true, guiMode: true, hint: '建议 176×166 PNG；留空使用原版发射器界面背景；上传的图片会自适应铺满 176×166', onChange: function (u) { c.guiTexture = u; schedulePreview(); } }),
           h('div', { class: 'grid2', style: 'grid-template-columns:repeat(2,minmax(0,1fr));grid-column:span 2;align-content:start' },
             numField('硬度', c, 'hardness', { min: 0, step: '0.5' }),
             numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' }))),
@@ -2270,9 +2276,31 @@
           textField('显示名称', c, 'name', { placeholder: '宝石合成台' }),
           selectField('放置音效', c, 'sound', SOUND_OPTS)));
         var noteEl = h('div', { class: 'note' });
+        var guiPreviewBox = h('div', { class: 'gui-preview-box' });
+        var guiPreviewInfo = h('div', { class: 'hint' });
+        var guiPreviewRow = h('div', { class: 'gui-preview-row' }, guiPreviewBox, guiPreviewInfo);
+        var guiPreviewUrl = null;
+        function refreshGuiPreview() {
+          if (guiPreviewUrl) { URL.revokeObjectURL(guiPreviewUrl); guiPreviewUrl = null; }
+          guiPreviewBox.replaceChildren();
+          if (c.guiTexture) {
+            guiPreviewBox.appendChild(h('img', { src: c.guiTexture.url, alt: '自定义界面背景预览' }));
+            guiPreviewInfo.textContent = '当前使用上传的界面背景：整张图片会缩放铺满 176×166 界面。';
+          } else if (!Gen.isDefaultCrafterLayout(c)) {
+            var lay = Gen.crafterLayout(c);
+            var autoBytes = Gen.buildCrafterGuiPng(lay.cols, lay.rows, lay.gridX, lay.gridY, lay.resultX, lay.resultY);
+            guiPreviewUrl = URL.createObjectURL(new Blob([autoBytes], { type: 'image/png' }));
+            guiPreviewBox.appendChild(h('img', { src: guiPreviewUrl, alt: '自动生成的界面背景预览' }));
+            guiPreviewInfo.textContent = '自动适配：按当前网格 / 产物槽 / 玩家背包生成 176×166 背景；修改网格大小或坐标会实时更新。';
+          } else {
+            guiPreviewInfo.textContent = '默认 3×3 原版布局：留空使用原版工作台背景；调整网格大小或坐标后将自动生成匹配的 176×166 背景。';
+          }
+        }
         function refreshNote() {
           var dims = crafterDims(c);
-          noteEl.textContent = 'ID：' + ns + ':' + c.id + '；网格 ' + dims.cols + '×' + dims.rows + '（' + (dims.cols * 18) + '×' + (dims.rows * 18) + ' 像素）位于 (' + numOr(c.gridX, 30) + ',' + numOr(c.gridY, 17) + ')，产物槽位于 (' + numOr(c.resultX, 124) + ',' + numOr(c.resultY, 35) + ')。GUI 尺寸固定 176×166，玩家背包固定在 y=84 以下。';
+          var bgNote = c.guiTexture ? '当前使用上传的自定义背景（整图铺满 176×166）。' : (Gen.isDefaultCrafterLayout(c) ? '当前使用原版工作台背景（与原版 3×3 布局完全对齐）。' : '当前将自动生成适配该网格/坐标的 176×166 背景。');
+          noteEl.textContent = 'ID：' + ns + ':' + c.id + '；网格 ' + dims.cols + '×' + dims.rows + '（' + (dims.cols * 18) + '×' + (dims.rows * 18) + ' 像素）位于 (' + numOr(c.gridX, 30) + ',' + numOr(c.gridY, 17) + ')，产物槽位于 (' + numOr(c.resultX, 124) + ',' + numOr(c.resultY, 35) + ')。GUI 尺寸固定 176×166，玩家背包固定在 y=84 以下；' + bgNote;
+          refreshGuiPreview();
         }
         box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
           numField('网格列数（1-6）', c, 'cols', { min: 1, max: 6, step: 1, hint: '配方网格宽度（每格 18 像素）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
@@ -2286,9 +2314,10 @@
           numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })));
         box.appendChild(h('div', { class: 'grid2', style: 'margin-top:12px' },
           texturePicker({ label: '方块材质', upload: c.texture, required: true, onChange: function (u) { c.texture = u; renderSpecial(); refreshStructure(); } }),
-          texturePicker({ label: '界面背景（可选）', upload: c.guiTexture, optional: true, hint: '176×166 PNG；留空使用原版工作台背景', onChange: function (u) { c.guiTexture = u; schedulePreview(); } })));
+          texturePicker({ label: '界面背景（可选）', upload: c.guiTexture, optional: true, guiMode: true, hint: '可选 176×166 PNG（其他比例会拉伸铺满界面）；留空时自动适配：默认 3×3 使用原版背景，自定义网格/坐标自动生成匹配背景', onChange: function (u) { c.guiTexture = u; refreshNote(); schedulePreview(); } })));
         refreshNote();
         box.appendChild(noteEl);
+        box.appendChild(guiPreviewRow);
         cfList.appendChild(box);
       });
     }
