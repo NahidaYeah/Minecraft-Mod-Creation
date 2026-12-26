@@ -664,6 +664,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
 .face-count { margin-left: 6px; color: var(--gold); font-size: 10px; }
 .face-count.off { color: #8b93a0; }
 .face-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; }
+.face-grid:empty { display: none; }
+.face-add-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.face-grid:not(:empty) + .face-add-row { margin-top: 8px; }
+.face-add-label { font-family: var(--font-pixel); font-size: 10px; color: #8b93a0; }
 .face-cell {
   display: flex; flex-direction: column; gap: 6px; min-width: 0;
   padding: 7px;

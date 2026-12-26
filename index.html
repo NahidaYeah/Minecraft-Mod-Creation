@@ -674,6 +674,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
 .face-count { margin-left: 6px; color: var(--gold); font-size: 10px; }
 .face-count.off { color: #8b93a0; }
 .face-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; }
+.face-grid:empty { display: none; }
+.face-add-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.face-grid:not(:empty) + .face-add-row { margin-top: 8px; }
+.face-add-label { font-family: var(--font-pixel); font-size: 10px; color: #8b93a0; }
 .face-cell {
   display: flex; flex-direction: column; gap: 6px; min-width: 0;
   padding: 7px;
@@ -1896,7 +1900,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
 }
 .face-title { color: var(--mc-text); }
 .face-count { color: var(--mc-gold); }
-.face-count.off, .face-dir, .face-name { color: var(--mc-dim); }
+.face-count.off, .face-dir, .face-name, .face-add-label { color: var(--mc-dim); }
 .face-cell {
   background: #1a1512;
   border: 2px solid var(--mc-line);
@@ -2701,9 +2705,10 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
   var ALTAR_PARTICLES = { happy_villager: 'HAPPY_VILLAGER', end_rod: 'END_ROD', totem: 'TOTEM_OF_UNDYING', totem_of_undying: 'TOTEM_OF_UNDYING', enchant: 'ENCHANT', crit: 'CRIT', witch: 'WITCH', item_slime: 'ITEM_SLIME' };
   var SPAWN_CATEGORIES = { hostile: 'MONSTER', passive: 'CREATURE', neutral: 'CREATURE' };
   var EQUIP_SLOTS = { head: 'HEAD', chest: 'CHEST', legs: 'LEGS', feet: 'FEET', mainhand: 'MAINHAND' };
-  var BLOCK_FACE_KEYS = ['top', 'bottom', 'north', 'south', 'east', 'west'];
-  var BLOCK_FACE_MODEL_KEYS = { top: 'up', bottom: 'down', north: 'north', south: 'south', east: 'east', west: 'west' };
-  var BLOCK_FACE_LABELS = { top: '顶面', bottom: '底面', north: '北面', south: '南面', east: '东面', west: '西面' };
+  var BLOCK_FACE_KEYS = ['front', 'back', 'top', 'bottom'];
+  var BLOCK_FACE_LABELS = { front: '正面', back: '背面', top: '顶面', bottom: '底面' };
+  var BLOCK_FACINGS = ['north', 'east', 'south', 'west'];
+  var BLOCK_FACING_Y = { north: 0, east: 90, south: 180, west: 270 };
 
   var JAVA_KEYWORDS = ('abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null var record yield sealed permits').split(' ').reduce(function (o, k) { o[k] = true; return o; }, {});
 
@@ -2851,7 +2856,6 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       if (!c.name || !String(c.name).trim()) errors.push(label + ' 缺少显示名称');
       if (!hasBytes(c.texture)) errors.push(label + ' 需要上传方块材质 PNG');
       validateFaceTextures(errors, c.faceTextures, label);
-      if (c.guiTexture && !hasBytes(c.guiTexture)) errors.push(label + ' GUI 材质必须为 PNG');
       var cols = strictInt(c.cols, 3);
       var rows = strictInt(c.rows, 3);
       if (!(cols >= 1 && cols <= 6)) errors.push(label + ' 网格列数需为 1-6 的整数');
@@ -3000,7 +3004,6 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       if (!container.name) errors.push('容器方块缺少显示名称');
       if (!hasBytes(container.texture)) errors.push('容器方块需要上传方块材质 PNG');
       validateFaceTextures(errors, container.faceTextures, '容器方块');
-      if (container.guiTexture && !hasBytes(container.guiTexture)) errors.push('容器 GUI 材质必须为 PNG');
     }
     if (redstone) {
       claimBlockId(redstone.id, '红石方块');
@@ -3017,6 +3020,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       if (!crop.name) errors.push('作物缺少方块名称');
       if (!crop.seedsName) errors.push('作物缺少种子名称');
       if (!isMcId(crop.product)) errors.push('作物收获产物 ID 无效');
+      if (!hasBytes(crop.seedsTexture)) errors.push('作物种子需要上传独立物品栏贴图 PNG');
       var texs = crop.textures || [];
       if (texs.length < 4 && crop.texture) texs = [crop.texture, crop.texture, crop.texture, crop.texture];
       if (texs.length < 4 || texs.slice(0, 4).some(function (t) { return !hasBytes(t); })) errors.push('作物需要 4 个生长阶段的 PNG 材质');
@@ -3377,7 +3381,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
     function add(path, content) { files[path] = content; }
     function addJson(path, obj) { files[path] = jsonStr(obj); }
     function addBytes(path, b) { if (b) files[path] = toBytes(b); }
-    // Cube-rendered special blocks: base texture plus optional per-face overrides (missing faces fall back to base).
+    // Cube-rendered special blocks: base texture is the side face; optional front/back/top/bottom overrides fall back to base.
     function writeCubeBlockModel(modelName, baseTexture, faceTextures) {
       var texBase = 'src/main/resources/assets/' + ns + '/textures/block/';
       addBytes(texBase + modelName + '.png', baseTexture);
@@ -3395,11 +3399,35 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
         addJson(modelPath, { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + modelName } });
         return;
       }
-      var textures = { particle: ns + ':block/' + modelName };
-      BLOCK_FACE_KEYS.forEach(function (f) {
-        textures[BLOCK_FACE_MODEL_KEYS[f]] = ns + ':block/' + modelName + (faceHas[f] ? '_' + f : '');
-      });
+      var baseRef = ns + ':block/' + modelName;
+      var textures = {
+        particle: baseRef,
+        north: baseRef + (faceHas.front ? '_front' : ''),
+        south: baseRef + (faceHas.back ? '_back' : ''),
+        east: baseRef,
+        west: baseRef,
+        up: baseRef + (faceHas.top ? '_top' : ''),
+        down: baseRef + (faceHas.bottom ? '_bottom' : '')
+      };
       addJson(modelPath, { parent: 'minecraft:block/cube', textures: textures });
+    }
+    // Horizontal facing variants rotate the base (north) model with the player's placement direction.
+    function facingBlockstate(modelBase, poweredModel) {
+      var variants = {};
+      BLOCK_FACINGS.forEach(function (facing) {
+        var rot = BLOCK_FACING_Y[facing];
+        var plain = { model: ns + ':block/' + modelBase };
+        if (rot) plain.y = rot;
+        if (poweredModel) {
+          variants['facing=' + facing + ',powered=false'] = plain;
+          var lit = { model: ns + ':block/' + poweredModel };
+          if (rot) lit.y = rot;
+          variants['facing=' + facing + ',powered=true'] = lit;
+        } else {
+          variants['facing=' + facing] = plain;
+        }
+      });
+      return { variants: variants };
     }
 
     // ---------------- project files
@@ -3787,7 +3815,8 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       addBytes('src/main/resources/assets/' + ns + '/textures/block/' + crop.id + '_stage2.png', cropTextures[2]);
       addBytes('src/main/resources/assets/' + ns + '/textures/block/' + crop.id + '_stage3.png', cropTextures[3]);
       addJson('src/main/resources/assets/' + ns + '/items/' + seedsId + '.json', { model: { type: 'minecraft:model', model: ns + ':item/' + seedsId } });
-      addJson('src/main/resources/assets/' + ns + '/models/item/' + seedsId + '.json', { parent: 'minecraft:item/generated', textures: { layer0: ns + ':block/' + crop.id + '_stage0' } });
+      addBytes('src/main/resources/assets/' + ns + '/textures/item/' + seedsId + '.png', crop.seedsTexture);
+      addJson('src/main/resources/assets/' + ns + '/models/item/' + seedsId + '.json', { parent: 'minecraft:item/generated', textures: { layer0: ns + ':item/' + seedsId } });
       lang['item.' + ns + '.' + seedsId] = crop.seedsName;
       itemBody.push('        ' + seedsField + ' = registerSeeds("' + seedsId + '", ModBlocks.' + field(crop.id) + ');');
     }
@@ -3904,7 +3933,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       blockFields.push('    public static Block ' + cfid + ';');
       blockFields.push('    public static BlockItem ' + cfid + '_ITEM;');
       writeCubeBlockModel(container.id, container.texture, container.faceTextures);
-      addJson('src/main/resources/assets/' + ns + '/blockstates/' + container.id + '.json', { variants: { '': { model: ns + ':block/' + container.id } } });
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + container.id + '.json', facingBlockstate(container.id));
       addJson('src/main/resources/assets/' + ns + '/items/' + container.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + container.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + container.id + '.json', {
         type: 'minecraft:block',
@@ -3914,9 +3943,6 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       var cprops = propsExpr(container.id, { hardness: container.hardness === undefined ? 2.5 : Number(container.hardness), resistance: container.resistance === undefined ? 2.5 : Number(container.resistance), sound: container.sound || 'wood', light: 0, requiresTool: false, extra: [] });
       blockBody.push('        ' + cfid + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + container.id + '"), new StorageBlock(' + cprops + '));');
       blockBody.push('        ' + cfid + '_ITEM = registerBlockItem("' + container.id + '", ' + cfid + ');');
-      if (hasBytes(container.guiTexture)) {
-        addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + container.id + '.png', container.guiTexture);
-      }
     }
 
     // ---------------- redstone block
@@ -3926,12 +3952,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       blockFields.push('    public static BlockItem ' + rfid + '_ITEM;');
       writeCubeBlockModel(redstone.id, redstone.texture, redstone.faceTextures);
       writeCubeBlockModel(redstone.id + '_powered', redstone.texturePowered, redstone.faceTexturesPowered);
-      addJson('src/main/resources/assets/' + ns + '/blockstates/' + redstone.id + '.json', {
-        variants: {
-          'powered=false': { model: ns + ':block/' + redstone.id },
-          'powered=true': { model: ns + ':block/' + redstone.id + '_powered' }
-        }
-      });
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + redstone.id + '.json', facingBlockstate(redstone.id, redstone.id + '_powered'));
       addJson('src/main/resources/assets/' + ns + '/items/' + redstone.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + redstone.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + redstone.id + '.json', {
         type: 'minecraft:block',
@@ -3979,7 +4000,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       blockFields.push('    public static Block ' + afid + ';');
       blockFields.push('    public static BlockItem ' + afid + '_ITEM;');
       writeCubeBlockModel(altar.id, altar.texture, altar.faceTextures);
-      addJson('src/main/resources/assets/' + ns + '/blockstates/' + altar.id + '.json', { variants: { '': { model: ns + ':block/' + altar.id } } });
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + altar.id + '.json', facingBlockstate(altar.id));
       addJson('src/main/resources/assets/' + ns + '/items/' + altar.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + altar.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + altar.id + '.json', {
         type: 'minecraft:block',
@@ -3999,14 +4020,12 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       blockFields.push('    public static Block ' + cfid2 + ';');
       blockFields.push('    public static BlockItem ' + cfid2 + '_ITEM;');
       var clayout = crafterLayout(c);
-      if (hasBytes(c.guiTexture)) {
-        addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + c.id + '.png', c.guiTexture);
-      } else if (!isDefaultCrafterLayout(c)) {
+      if (!isDefaultCrafterLayout(c)) {
         addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + c.id + '.png',
           buildCrafterGuiPng(clayout.cols, clayout.rows, clayout.gridX, clayout.gridY, clayout.resultX, clayout.resultY));
       }
       writeCubeBlockModel(c.id, c.texture, c.faceTextures);
-      addJson('src/main/resources/assets/' + ns + '/blockstates/' + c.id + '.json', { variants: { '': { model: ns + ':block/' + c.id } } });
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + c.id + '.json', facingBlockstate(c.id));
       addJson('src/main/resources/assets/' + ns + '/items/' + c.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + c.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + c.id + '.json', {
         type: 'minecraft:block',
@@ -4029,7 +4048,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       blockFields.push('    public static Block ' + rfid2 + ';');
       blockFields.push('    public static BlockItem ' + rfid2 + '_ITEM;');
       writeCubeBlockModel(rt.id, rt.texture, rt.faceTextures);
-      addJson('src/main/resources/assets/' + ns + '/blockstates/' + rt.id + '.json', { variants: { '': { model: ns + ':block/' + rt.id } } });
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + rt.id + '.json', facingBlockstate(rt.id));
       addJson('src/main/resources/assets/' + ns + '/items/' + rt.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + rt.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + rt.id + '.json', {
         type: 'minecraft:block',
@@ -4344,6 +4363,8 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       add('src/main/java/' + pkgPath + '/RedstonePoweredBlock.java',
         'package ' + pkg + ';\n\n' +
         'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.core.Direction;\n' +
+        'import net.minecraft.world.item.context.BlockPlaceContext;\n' +
         'import net.minecraft.world.level.Level;\n' +
         'import net.minecraft.world.level.block.Block;\n' +
         'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
@@ -4351,16 +4372,22 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
         'import net.minecraft.world.level.block.state.StateDefinition;\n' +
         'import net.minecraft.world.level.block.state.properties.BlockStateProperties;\n' +
         'import net.minecraft.world.level.block.state.properties.BooleanProperty;\n' +
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;\n' +
         'import net.minecraft.world.level.redstone.Orientation;\n\n' +
         'public class RedstonePoweredBlock extends Block {\n' +
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;\n' +
         '    public static final BooleanProperty POWERED = BlockStateProperties.POWERED;\n\n' +
         '    public RedstonePoweredBlock(BlockBehaviour.Properties properties) {\n' +
         '        super(properties);\n' +
-        '        this.registerDefaultState(this.stateDefinition.any().setValue(POWERED, Boolean.FALSE));\n' +
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(POWERED, Boolean.FALSE));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {\n' +
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
-        '        builder.add(POWERED);\n' +
+        '        builder.add(FACING, POWERED);\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, Orientation orientation, boolean movedByPiston) {\n' +
@@ -4388,6 +4415,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       add('src/main/java/' + pkgPath + '/AltarBlock.java',
         'package ' + pkg + ';\n\n' +
         'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.core.Direction;\n' +
         'import net.minecraft.core.Holder;\n' +
         'import net.minecraft.core.particles.ParticleOptions;\n' +
         'import net.minecraft.server.level.ServerLevel;\n' +
@@ -4397,12 +4425,17 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
         'import net.minecraft.world.effect.MobEffect;\n' +
         'import net.minecraft.world.effect.MobEffectInstance;\n' +
         'import net.minecraft.world.entity.player.Player;\n' +
+        'import net.minecraft.world.item.context.BlockPlaceContext;\n' +
         'import net.minecraft.world.level.Level;\n' +
         'import net.minecraft.world.level.block.Block;\n' +
         'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
         'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.level.block.state.StateDefinition;\n' +
+        'import net.minecraft.world.level.block.state.properties.BlockStateProperties;\n' +
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;\n' +
         'import net.minecraft.world.phys.BlockHitResult;\n\n' +
         'public class AltarBlock extends Block {\n' +
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;\n' +
         '    private final Block requiredBlock;\n' +
         '    private final Holder<MobEffect> effect;\n' +
         '    private final int duration;\n' +
@@ -4417,6 +4450,15 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
         '        this.amplifier = amplifier;\n' +
         '        this.particle = particle;\n' +
         '        this.activationSound = activationSound;\n' +
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {\n' +
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
+        '        builder.add(FACING);\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {\n' +
@@ -4486,17 +4528,33 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       add('src/main/java/' + pkgPath + '/StorageBlock.java',
         'package ' + pkg + ';\n\n' +
         'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.core.Direction;\n' +
         'import net.minecraft.world.InteractionResult;\n' +
         'import net.minecraft.world.entity.player.Player;\n' +
+        'import net.minecraft.world.item.context.BlockPlaceContext;\n' +
         'import net.minecraft.world.level.Level;\n' +
         'import net.minecraft.world.level.block.BaseEntityBlock;\n' +
+        'import net.minecraft.world.level.block.Block;\n' +
         'import net.minecraft.world.level.block.entity.BlockEntity;\n' +
         'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
         'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.level.block.state.StateDefinition;\n' +
+        'import net.minecraft.world.level.block.state.properties.BlockStateProperties;\n' +
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;\n' +
         'import net.minecraft.world.phys.BlockHitResult;\n\n' +
         'public class StorageBlock extends BaseEntityBlock {\n' +
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;\n\n' +
         '    public StorageBlock(BlockBehaviour.Properties properties) {\n' +
         '        super(properties);\n' +
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {\n' +
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
+        '        builder.add(FACING);\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {\n' +
@@ -4693,17 +4751,33 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       add('src/main/java/' + pkgPath + '/' + cblock + '.java',
         'package ' + pkg + ';\n\n' +
         'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.core.Direction;\n' +
         'import net.minecraft.world.InteractionResult;\n' +
         'import net.minecraft.world.entity.player.Player;\n' +
+        'import net.minecraft.world.item.context.BlockPlaceContext;\n' +
         'import net.minecraft.world.level.Level;\n' +
         'import net.minecraft.world.level.block.BaseEntityBlock;\n' +
+        'import net.minecraft.world.level.block.Block;\n' +
         'import net.minecraft.world.level.block.entity.BlockEntity;\n' +
         'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
         'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.level.block.state.StateDefinition;\n' +
+        'import net.minecraft.world.level.block.state.properties.BlockStateProperties;\n' +
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;\n' +
         'import net.minecraft.world.phys.BlockHitResult;\n\n' +
         'public class ' + cblock + ' extends BaseEntityBlock {\n' +
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;\n\n' +
         '    public ' + cblock + '(BlockBehaviour.Properties properties) {\n' +
         '        super(properties);\n' +
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {\n' +
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
+        '        builder.add(FACING);\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {\n' +
@@ -5151,6 +5225,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       add('src/main/java/' + pkgPath + '/' + rblock + '.java',
         'package ' + pkg + ';\n\n' +
         'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.core.Direction;\n' +
         'import net.minecraft.core.particles.ParticleTypes;\n' +
         'import net.minecraft.core.registries.BuiltInRegistries;\n' +
         'import net.minecraft.resources.Identifier;\n' +
@@ -5166,13 +5241,18 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
         'import net.minecraft.world.item.Item;\n' +
         'import net.minecraft.world.item.ItemStack;\n' +
         'import net.minecraft.world.item.Items;\n' +
+        'import net.minecraft.world.item.context.BlockPlaceContext;\n' +
         'import net.minecraft.world.level.Level;\n' +
         'import net.minecraft.world.level.block.Block;\n' +
         'import net.minecraft.world.level.block.Blocks;\n' +
         'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
         'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.level.block.state.StateDefinition;\n' +
+        'import net.minecraft.world.level.block.state.properties.BlockStateProperties;\n' +
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;\n' +
         'import net.minecraft.world.phys.BlockHitResult;\n\n' +
         'public class ' + rblock + ' extends Block {\n' +
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;\n' +
         '    private static final int[] LAYER_DY = new int[] { ' + dyArr + ' };\n' +
         '    private static final String[][] LAYER_ROWS = new String[][] { ' + rowsArr + ' };\n' +
         '    private static final String[][] SYMBOLS = new String[][] { ' + symPairs.join(', ') + ' };\n' +
@@ -5182,6 +5262,15 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
         '    private static final boolean CONSUME_BLOCKS = ' + (rt.consumeBlocks ? 'true' : 'false') + ';\n\n' +
         '    public ' + rblock + '(BlockBehaviour.Properties properties) {\n' +
         '        super(properties);\n' +
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {\n' +
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
+        '        builder.add(FACING);\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {\n' +
@@ -5875,13 +5964,6 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       });
 
       if (container) {
-        var storageCustomGui = hasBytes(container.guiTexture);
-        var guiExpr = storageCustomGui
-          ? 'Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "textures/gui/container/' + container.id + '.png")'
-          : 'Identifier.withDefaultNamespace("textures/gui/container/dispenser.png")';
-        var storageBlit = storageCustomGui
-          ? '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight);\n'
-          : '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);\n';
         add(cp + 'StorageScreen.java',
           'package ' + pkg + '.client;\n\n' +
           'import net.minecraft.client.gui.GuiGraphicsExtractor;\n' +
@@ -5890,10 +5972,9 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
           'import net.minecraft.network.chat.Component;\n' +
           'import net.minecraft.resources.Identifier;\n' +
           'import net.minecraft.world.entity.player.Inventory;\n' +
-          'import ' + pkg + '.' + className + ';\n' +
           'import ' + pkg + '.StorageMenu;\n\n' +
           'public class StorageScreen extends AbstractContainerScreen<StorageMenu> {\n' +
-          '    private static final Identifier TEXTURE = ' + guiExpr + ';\n\n' +
+          '    private static final Identifier TEXTURE = Identifier.withDefaultNamespace("textures/gui/container/dispenser.png");\n\n' +
           '    public StorageScreen(StorageMenu menu, Inventory inventory, Component title) {\n' +
           '        super(menu, inventory, title, 176, 166);\n' +
           '    }\n\n' +
@@ -5905,7 +5986,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
           '    @Override\n' +
           '    public void extractBackground(GuiGraphicsExtractor graphics) {\n' +
           '        super.extractBackground(graphics);\n' +
-          storageBlit +
+          '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);\n' +
           '    }\n' +
           '}\n');
         clientInitLines.push('        Registry.register(BuiltInClientRegistries.MENU_SCREEN, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + container.id + '"), (MenuScreens.ScreenConstructor<StorageMenu, StorageScreen>) (menu, inventory, title) -> new StorageScreen(menu, inventory, title));');
@@ -5922,7 +6003,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
         var compactItemSize = compactSlotSize - 2;
         var compactScale = compactItemSize / 16;
         var compactTextScale = Math.max(compactScale, 0.65);
-        var crafterCustomGui = hasBytes(c.guiTexture) || !isDefaultCrafterLayout(c);
+        var crafterCustomGui = !isDefaultCrafterLayout(c);
         var guiExpr = crafterCustomGui
           ? 'Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "textures/gui/container/' + c.id + '.png")'
           : 'Identifier.withDefaultNamespace("textures/gui/container/crafting_table.png")';
@@ -6497,7 +6578,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     return arr;
   }
 
-  function readPngFile(file, guiMode) {
+  function readPngFile(file) {
     return new Promise(function (resolve, reject) {
       if (!file) { reject(new Error('未选择文件')); return; }
       var nameOk = /\.png$/i.test(file.name || '');
@@ -6517,14 +6598,8 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
         img.onload = function () {
           var w = img.naturalWidth, hh = img.naturalHeight;
           var warn = '';
-          if (guiMode) {
-            if (hh > 0 && Math.abs(w / hh - 176 / 166) > 0.02) {
-              warn = '图片比例为 ' + w + '×' + hh + '，并非 176×166（176:166）；显示时会拉伸铺满 176×166 界面';
-            }
-          } else {
-            if (w !== hh) warn = '非正方形贴图（' + w + '×' + hh + '），可能导致显示异常；建议使用 16×16 或 32×32 正方形 PNG';
-            else if (w !== 16 && w !== 32 && w !== 64) warn = '尺寸 ' + w + '×' + hh + '，建议 16×16 / 32×32（仍可使用）';
-          }
+          if (w !== hh) warn = '非正方形贴图（' + w + '×' + hh + '），可能导致显示异常；建议使用 16×16 或 32×32 正方形 PNG';
+          else if (w !== 16 && w !== 32 && w !== 64) warn = '尺寸 ' + w + '×' + hh + '，建议 16×16 / 32×32（仍可使用）';
           if (bytes.length > 1024 * 1024) warn = (warn ? warn + '；' : '') + '文件超过 1MB，可能拖慢游戏加载';
           resolve({ name: file.name || 'texture.png', bytes: bytes, url: url, width: w, height: hh, square: w === hh, warn: warn });
         };
@@ -6575,7 +6650,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     fileInput.addEventListener('change', function () {
       var f = fileInput.files && fileInput.files[0];
       if (!f) return;
-      readPngFile(f, !!opts.guiMode).then(function (u) {
+      readPngFile(f).then(function (u) {
         up = u;
         paint();
         opts.onChange(u);
@@ -6591,18 +6666,30 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     return root;
   }
 
-  // Special blocks (cube models): optional per-face texture overrides mapped to world directions.
+  // Special blocks: base texture is the side face; optional front/back/top/bottom overrides rotate with the player's placement facing.
   var BLOCK_FACE_KEYS = [
+    { key: 'front', label: '正面', dir: 'FRONT', hint: '朝向玩家放置方向（放置后正面朝向玩家）' },
+    { key: 'back', label: '背面', dir: 'BACK', hint: '与正面相对（背对玩家）' },
     { key: 'top', label: '顶面', dir: 'UP', hint: '朝上（Y+）' },
-    { key: 'bottom', label: '底面', dir: 'DOWN', hint: '朝下（Y-）' },
-    { key: 'north', label: '北面', dir: 'NORTH', hint: '朝北（Z-）' },
-    { key: 'south', label: '南面', dir: 'SOUTH', hint: '朝南（Z+）' },
-    { key: 'west', label: '西面', dir: 'WEST', hint: '朝西（X-）' },
-    { key: 'east', label: '东面', dir: 'EAST', hint: '朝东（X+）' }
+    { key: 'bottom', label: '底面', dir: 'DOWN', hint: '朝下（Y-）' }
   ];
+  var LEGACY_FACE_KEY_MAP = { top: 'top', bottom: 'bottom', north: 'front', south: 'back' };
+  function normalizeFaceTextures(holder, key) {
+    var raw = holder[key];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { holder[key] = {}; return holder[key]; }
+    var out = {};
+    BLOCK_FACE_KEYS.forEach(function (f) {
+      if (raw[f.key] && raw[f.key].bytes) out[f.key] = raw[f.key];
+    });
+    Object.keys(LEGACY_FACE_KEY_MAP).forEach(function (oldKey) {
+      var newKey = LEGACY_FACE_KEY_MAP[oldKey];
+      if (!out[newKey] && raw[oldKey] && raw[oldKey].bytes) out[newKey] = raw[oldKey];
+    });
+    holder[key] = out;
+    return out;
+  }
   function ensureFaceTextures(holder, key) {
-    if (!holder[key] || typeof holder[key] !== 'object' || Array.isArray(holder[key])) holder[key] = {};
-    return holder[key];
+    return normalizeFaceTextures(holder, key);
   }
   function uploadBytesMap(map) {
     if (!map || typeof map !== 'object' || Array.isArray(map)) return null;
@@ -6619,17 +6706,18 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     var wrap = h('div', { class: 'block-tex' + (opts.cls ? ' ' + opts.cls : '') });
     wrap.appendChild(texturePicker({
       label: opts.label, upload: opts.upload, required: true,
-      hint: opts.hint || '统一材质：所有未单独设置的面默认使用；也作为物品栏与卡片图标',
+      hint: opts.hint || '默认只有侧面贴图；未添加的其他面都会沿用此贴图；也作为物品栏与卡片图标',
       onChange: function (u) { opts.upload = u; if (opts.onBaseChange) opts.onBaseChange(u); }
     }));
     var countEl = h('span', { class: 'face-count' });
     var grid = h('div', { class: 'face-grid' });
+    var addRow = h('div', { class: 'face-add-row' });
     var fileInput = h('input', { type: 'file', accept: 'image/png,.png', style: 'display:none' });
     var uploadTarget = null;
     function refreshHeader() {
       var n = 0;
       BLOCK_FACE_KEYS.forEach(function (f) { if (faces[f.key]) n++; });
-      countEl.textContent = n ? '已单独设置 ' + n + '/6 面' : '未单独设置（6 面统一）';
+      countEl.textContent = n ? '已添加 ' + n + '/' + BLOCK_FACE_KEYS.length + ' 个面' : '默认仅侧面';
       countEl.className = 'face-count' + (n ? '' : ' off');
     }
     function choose(faceKey) { uploadTarget = faceKey; fileInput.value = ''; fileInput.click(); }
@@ -6638,53 +6726,59 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
       if (!f || !uploadTarget) return;
       var faceKey = uploadTarget;
       var face = BLOCK_FACE_KEYS.filter(function (x) { return x.key === faceKey; })[0];
-      readPngFile(f, false).then(function (u) {
+      readPngFile(f).then(function (u) {
         faces[faceKey] = u;
         paintFaces();
         if (opts.onFaceChange) opts.onFaceChange(faceKey, u);
-        toast('已上传' + (face ? face.label : '分面') + '贴图 ' + u.width + '×' + u.height + '：' + u.name, u.warn ? 'gold' : '');
+        toast('已添加' + (face ? face.label : '分面') + '贴图 ' + u.width + '×' + u.height + '：' + u.name, u.warn ? 'gold' : '');
       }, function (err) { toast(err.message, 'error'); });
     });
     function paintFaces() {
       refreshHeader();
       grid.replaceChildren();
+      addRow.replaceChildren();
+      var missing = [];
       BLOCK_FACE_KEYS.forEach(function (face) {
         var u = faces[face.key] || null;
-        var cell = h('div', { class: 'face-cell' + (u ? ' on' : '') });
+        if (!u) { missing.push(face); return; }
+        var cell = h('div', { class: 'face-cell on' });
         cell.appendChild(h('div', { class: 'face-cell-head' },
           h('span', { text: face.label }),
           h('span', { class: 'face-dir', text: face.dir, title: face.hint })));
-        var slot = h('div', { class: 'texture-slot small' + (u && u.warn ? ' warn' : ''), tabindex: '0', role: 'button', title: (u ? '点击更换 PNG' : '点击上传 PNG') + ' · ' + face.hint });
-        if (u) slot.appendChild(h('img', { src: u.url, alt: face.label + '贴图预览' }));
-        else slot.appendChild(h('span', { class: 'slot-plus', text: '+' }));
+        var slot = h('div', { class: 'texture-slot small' + (u.warn ? ' warn' : ''), tabindex: '0', role: 'button', title: '点击更换 PNG · ' + face.hint });
+        slot.appendChild(h('img', { src: u.url, alt: face.label + '贴图预览' }));
         slot.addEventListener('click', function () { choose(face.key); });
         slot.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(face.key); } });
         var info = h('div', { class: 'face-cell-info' });
-        if (u) {
-          info.appendChild(h('div', { class: 'face-meta' + (u.warn ? ' warn' : ''), text: u.width + '×' + u.height, title: u.warn || (u.width + '×' + u.height + ' · ' + u.name) }));
-          info.appendChild(h('div', { class: 'face-name', text: u.name, title: u.name }));
-          info.appendChild(h('div', { class: 'face-btns' },
-            h('button', { class: 'btn tiny danger', type: 'button', text: '移除', title: '移除该分面贴图，恢复沿用统一材质', onclick: function (e) {
-              e.preventDefault();
-              faces[face.key] = null;
-              paintFaces();
-              if (opts.onFaceChange) opts.onFaceChange(face.key, null);
-            } })));
-        } else {
-          info.appendChild(h('div', { class: 'face-meta', text: '沿用统一材质' }));
-          info.appendChild(h('div', { class: 'face-btns' },
-            h('button', { class: 'btn tiny', type: 'button', text: '上传', onclick: function (e) { e.preventDefault(); choose(face.key); } })));
-        }
+        info.appendChild(h('div', { class: 'face-meta' + (u.warn ? ' warn' : ''), text: u.width + '×' + u.height, title: u.warn || (u.width + '×' + u.height + ' · ' + u.name) }));
+        info.appendChild(h('div', { class: 'face-name', text: u.name, title: u.name }));
+        info.appendChild(h('div', { class: 'face-btns' },
+          h('button', { class: 'btn tiny', type: 'button', text: '更换', onclick: function (e) { e.preventDefault(); choose(face.key); } }),
+          h('button', { class: 'btn tiny danger', type: 'button', text: '移除', title: '移除该分面贴图，恢复沿用侧面贴图', onclick: function (e) {
+            e.preventDefault();
+            delete faces[face.key];
+            paintFaces();
+            if (opts.onFaceChange) opts.onFaceChange(face.key, null);
+          } })));
         cell.appendChild(h('div', { class: 'face-cell-row' }, slot, info));
         grid.appendChild(cell);
       });
+      if (missing.length) {
+        addRow.appendChild(h('span', { class: 'face-add-label', text: '添加其他面：' }));
+        missing.forEach(function (face) {
+          addRow.appendChild(h('button', { class: 'btn tiny', type: 'button', text: '+ ' + face.label, title: face.hint, onclick: function (e) { e.preventDefault(); choose(face.key); } }));
+        });
+      } else {
+        addRow.appendChild(h('span', { class: 'hint', text: '已添加全部可选面（正面 / 背面 / 顶面 / 底面）。' }));
+      }
     }
     paintFaces();
     wrap.appendChild(h('div', { class: 'face-tex-panel' },
       h('div', { class: 'face-head' },
-        h('span', { class: 'face-title' }, '分面贴图', countEl),
-        h('span', { class: 'hint', text: '可选：为顶面 / 底面 / 四个侧面分别上传 PNG（点击图标可更换）；留空的面沿用统一材质。按世界方向固定显示，不随玩家朝向旋转。' })),
+        h('span', { class: 'face-title' }, '其他面贴图', countEl),
+        h('span', { class: 'hint', text: '默认只有侧面贴图：点击下方按钮可添加正面 / 背面 / 顶面 / 底面，未添加的面都沿用侧面贴图。方块放置时正面朝向玩家，并随玩家朝向旋转。' })),
       grid,
+      addRow,
       fileInput));
     return wrap;
   }
@@ -6857,7 +6951,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     var list = [];
     S.items.forEach(function (it) { list.push({ id: ns + ':' + it.id, label: it.name || it.id, upload: it.texture, kind: 'item' }); });
     S.blocks.forEach(function (b) { list.push({ id: ns + ':' + b.id, label: b.name || b.id, upload: b.texture, kind: 'block' }); });
-    if (S.crop) list.push({ id: ns + ':' + (S.crop.seedsId || (S.crop.id + '_seeds')), label: S.crop.seedsName || '种子', upload: S.crop.textures && S.crop.textures[0], kind: 'seeds' });
+    if (S.crop) list.push({ id: ns + ':' + (S.crop.seedsId || (S.crop.id + '_seeds')), label: S.crop.seedsName || '种子', upload: S.crop.seedsTexture, kind: 'seeds' });
     if (S.container) list.push({ id: ns + ':' + S.container.id, label: S.container.name || S.container.id, upload: S.container.texture, kind: 'block' });
     if (S.redstone) list.push({ id: ns + ':' + S.redstone.id, label: S.redstone.name || S.redstone.id, upload: S.redstone.texture, kind: 'block' });
     if (S.altar) list.push({ id: ns + ':' + S.altar.id, label: S.altar.name || S.altar.id, upload: S.altar.texture, kind: 'block' });
@@ -7565,7 +7659,6 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
       container: S.container ? {
         id: String(S.container.id || '').trim(), name: S.container.name || '', texture: S.container.texture ? S.container.texture.bytes : null,
         faceTextures: uploadBytesMap(S.container.faceTextures),
-        guiTexture: S.container.guiTexture ? S.container.guiTexture.bytes : null,
         hardness: numOr(S.container.hardness, 2.5), resistance: numOr(S.container.resistance, 2.5), sound: S.container.sound
       } : null,
       redstone: S.redstone ? {
@@ -7577,6 +7670,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
       } : null,
       crop: S.crop ? {
         id: String(S.crop.id || '').trim(), name: S.crop.name || '', seedsId: String(S.crop.seedsId || '').trim(), seedsName: S.crop.seedsName || '',
+        seedsTexture: S.crop.seedsTexture ? S.crop.seedsTexture.bytes : null,
         textures: (S.crop.textures || []).map(function (t) { return t ? t.bytes : null; }),
         product: String(S.crop.product || '').trim(), hardness: numOr(S.crop.hardness, 0), sound: S.crop.sound
       } : null,
@@ -7592,7 +7686,6 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
         return {
           id: String(c.id || '').trim(), name: c.name || '', texture: c.texture ? c.texture.bytes : null,
           faceTextures: uploadBytesMap(c.faceTextures),
-          guiTexture: c.guiTexture ? c.guiTexture.bytes : null,
           cols: cd.cols, rows: cd.rows,
           gridX: Math.round(numOr(c.gridX, 30)), gridY: Math.round(numOr(c.gridY, 17)),
           resultX: Math.round(numOr(c.resultX, 124)), resultY: Math.round(numOr(c.resultY, 35)),
@@ -8474,27 +8567,28 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
 
   // ---------------------------------------------------------------- special blocks
   function newContainer() {
-    return { id: nextId('storage_box'), name: '储物箱方块', texture: null, faceTextures: {}, guiTexture: null, hardness: 2.5, resistance: 2.5, sound: 'wood' };
+    return { id: nextId('storage_box'), name: '储物箱方块', texture: null, faceTextures: {}, hardness: 2.5, resistance: 2.5, sound: 'wood' };
   }
   function newRedstone() {
     return { id: nextId('redstone_lamp'), name: '红石机关方块', texture: null, faceTextures: {}, texturePowered: null, faceTexturesPowered: {}, hardness: 3, resistance: 3, sound: 'metal' };
   }
   function newCrop() {
     var id = nextId('ruby_crop');
-    return { id: id, name: '新作物', seedsId: nextId(id + '_seeds'), seedsName: '作物种子', textures: [null, null, null, null], product: 'minecraft:wheat', hardness: 0, sound: 'crop' };
+    return { id: id, name: '新作物', seedsId: nextId(id + '_seeds'), seedsName: '作物种子', seedsTexture: null, textures: [null, null, null, null], product: 'minecraft:wheat', hardness: 0, sound: 'crop' };
   }
   function newAltar() {
     return { id: nextId('altar'), name: '祭坛', texture: null, faceTextures: {}, requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 0, particle: 'happy_villager', activationSound: 'amethyst_chime', hardness: 3.5, resistance: 3.5, sound: 'stone' };
   }
   function newCrafter() {
     var id = nextId('gem_table');
-    return { _key: nk(), id: id, name: '新合成台', texture: null, faceTextures: {}, guiTexture: null, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' };
+    return { _key: nk(), id: id, name: '新合成台', texture: null, faceTextures: {}, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' };
   }
   function normalizeCrafter(c) {
     if (!c._key) c._key = nk();
     if (!c.name) c.name = '合成台';
     if (!c.sound) c.sound = 'wood';
-    if (!c.faceTextures || typeof c.faceTextures !== 'object' || Array.isArray(c.faceTextures)) c.faceTextures = {};
+    delete c.guiTexture;
+    normalizeFaceTextures(c, 'faceTextures');
     if (c.cols === undefined || c.cols === '') c.cols = 3;
     if (c.rows === undefined || c.rows === '') c.rows = 3;
     if (c.gridX === undefined || c.gridX === '') c.gridX = 30;
@@ -8516,7 +8610,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
   function normalizeRitual(rt) {
     if (!rt._key) rt._key = nk();
     if (!rt.name) rt.name = '召唤仪式方块';
-    if (!rt.faceTextures || typeof rt.faceTextures !== 'object' || Array.isArray(rt.faceTextures)) rt.faceTextures = {};
+    normalizeFaceTextures(rt, 'faceTextures');
     if (!Array.isArray(rt.layers) || !rt.layers.length) rt.layers = [{ dy: 0, rows: [' # '] }];
     if (!Array.isArray(rt.keys)) rt.keys = [];
     if (!rt.particle) rt.particle = 'happy_villager';
@@ -8575,7 +8669,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     // container
     var cBody;
     if (!S.container) {
-      cBody = h('div', {}, h('div', { class: 'note', text: '9 格简单储物方块：右键打开容器界面，支持存入/取出物品与快捷移动；界面背景可自定义为 176×166 PNG（其他比例会拉伸铺满界面）。' }),
+      cBody = h('div', {}, h('div', { class: 'note', text: '9 格简单储物方块：右键打开容器界面，支持存入/取出物品与快捷移动；使用原版发射器样式界面背景（176×166）。' }),
         h('button', { class: 'btn primary small', type: 'button', text: '启用储物容器方块', onclick: function () { S.container = newContainer(); openCards['sp_container'] = true; renderSpecial(); refreshStructure(); } }));
     } else {
       var c = S.container;
@@ -8586,15 +8680,14 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           selectField('放置音效', c, 'sound', SOUND_OPTS)),
         h('div', { style: 'margin-top:12px' },
           blockTexturePicker({
-            label: '方块材质', holder: c, faceKey: 'faceTextures', upload: c.texture,
+            label: '侧面贴图', holder: c, faceKey: 'faceTextures', upload: c.texture,
             onBaseChange: function (u) { c.texture = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           })),
-        h('div', { class: 'grid3', style: 'margin-top:12px' },
-          texturePicker({ label: '界面背景', upload: c.guiTexture, optional: true, guiMode: true, hint: '建议 176×166 PNG；留空使用原版发射器界面背景；上传的图片会自适应铺满 176×166', onChange: function (u) { c.guiTexture = u; schedulePreview(); } }),
+        h('div', { class: 'grid2', style: 'margin-top:12px;max-width:420px' },
           numField('硬度', c, 'hardness', { min: 0, step: '0.5' }),
           numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })),
-        h('div', { class: 'note', html: '右键打开 9 格储物界面（3×3 物品槽 + 玩家背包），支持快捷移动；破坏方块时内容物会掉落到地面。容器 ID：<b>' + ns + ':' + c.id + '</b>' }));
+        h('div', { class: 'note', html: '右键打开 9 格储物界面（3×3 物品槽 + 玩家背包），使用原版发射器样式界面背景，支持快捷移动；破坏方块时内容物会掉落到地面。容器 ID：<b>' + ns + ':' + c.id + '</b>' }));
     }
     specialListEl.appendChild(card('sp_container', {
       iconUpload: S.container && S.container.texture, glyph: '箱', title: '储物容器方块', sub: '9 格简易容器 · 右键打开 GUI',
@@ -8620,14 +8713,14 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           selectField('放置音效', rd, 'sound', SOUND_OPTS)),
         h('div', { class: 'grid2', style: 'margin-top:12px' },
           blockTexturePicker({
-            label: '未充能材质', holder: rd, faceKey: 'faceTextures', upload: rd.texture,
-            hint: '统一材质：未充能状态默认使用；未单独设置的面沿用此贴图',
+            label: '未充能侧面贴图', holder: rd, faceKey: 'faceTextures', upload: rd.texture,
+            hint: '未充能状态的默认侧面贴图：未添加的其他面都沿用此贴图；也作为物品栏与卡片图标',
             onBaseChange: function (u) { rd.texture = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           }),
           blockTexturePicker({
-            label: '充能（点亮）材质', holder: rd, faceKey: 'faceTexturesPowered', upload: rd.texturePowered,
-            hint: '统一材质：充能点亮状态默认使用；未单独设置的面沿用此贴图',
+            label: '充能（点亮）侧面贴图', holder: rd, faceKey: 'faceTexturesPowered', upload: rd.texturePowered,
+            hint: '充能点亮状态的默认侧面贴图：未添加的其他面都沿用此贴图',
             onBaseChange: function (u) { rd.texturePowered = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           })),
@@ -8649,7 +8742,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     // crop
     var crBody;
     if (!S.crop) {
-      crBody = h('div', {}, h('div', { class: 'note', text: '自定义作物：需要种子物品与 4 张生长阶段材质（幼苗 → 成熟），玩家用种子右键耕地点种，等待随机刻生长，成熟后收获产物与种子。' }),
+      crBody = h('div', {}, h('div', { class: 'note', text: '自定义作物：需要种子物品（独立物品栏贴图）与 4 张生长阶段材质（幼苗 → 成熟），玩家用种子右键耕地点种，等待随机刻生长，成熟后收获产物与种子。' }),
         h('button', { class: 'btn primary small', type: 'button', text: '启用自定义作物', onclick: function () { S.crop = newCrop(); openCards['sp_crop'] = true; renderSpecial(); refreshStructure(); } }));
     } else {
       var cr = S.crop;
@@ -8679,9 +8772,16 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           numField('硬度', cr, 'hardness', { min: 0, step: '0.1', hint: '建议 0，类似原版作物' }),
           selectField('音效', cr, 'sound', SOUND_OPTS),
           h('div', { class: 'field' }, h('label', { class: 'lbl', text: '种植说明' }), h('div', { class: 'hint', style: 'padding-top:6px', text: '种子可右键耕地点种，共 4 个阶段，成熟后破坏或右键收获。' }))),
-        h('div', { class: 'subhead', text: '4 个生长阶段材质（PNG）' }),
+        h('div', { class: 'subhead', text: '种子物品贴图（物品栏，PNG）' }),
+        h('div', { style: 'max-width:520px' },
+          texturePicker({
+            label: '种子物品贴图', upload: cr.seedsTexture, required: true,
+            hint: '仅用于物品栏中的种子物品图标；不会与作物放置后的生长阶段贴图共用',
+            onChange: function (u) { cr.seedsTexture = u; refreshStructure(); }
+          })),
+        h('div', { class: 'subhead', text: '4 个生长阶段材质（PNG，放置后显示）' }),
         cropGrid,
-        h('div', { class: 'note', html: '种子物品 <b>' + ns + ':' + (cr.seedsId || '') + '</b> 会自动加入创造标签页与物品模型（使用阶段 0 材质）；作物方块会自动加入 minecraft:crops 与 maintains_farmland 标签，并随机的在耕地上生长。' }));
+        h('div', { class: 'note', html: '种子物品 <b>' + ns + ':' + (cr.seedsId || '') + '</b> 使用上方单独上传的物品栏贴图生成物品模型（不再共用阶段 0 材质），并自动加入创造标签页；作物方块会自动加入 minecraft:crops 与 maintains_farmland 标签，并随机在耕地上生长。' }));
     }
     specialListEl.appendChild(card('sp_crop', {
       iconUpload: S.crop && S.crop.textures && S.crop.textures[3], glyph: '苗', title: '自定义作物', sub: '种子物品 + 耕地种植 + 4 阶段生长 + 收获',
@@ -8707,7 +8807,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           selectField('放置音效', al, 'sound', SOUND_OPTS)),
         h('div', { style: 'margin-top:12px' },
           blockTexturePicker({
-            label: '祭坛材质', holder: al, faceKey: 'faceTextures', upload: al.texture,
+            label: '祭坛侧面贴图', holder: al, faceKey: 'faceTextures', upload: al.texture,
             onBaseChange: function (u) { al.texture = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           })),
@@ -8797,16 +8897,13 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           guiPreviewBox.replaceChildren();
           var lay = Gen.crafterLayout(c);
           var compactTip = lay.compact ? lay.rows + ' 行使用紧凑槽位（' + compactSlotText(lay) + '）；' : '';
-          if (c.guiTexture) {
-            guiPreviewBox.appendChild(h('img', { src: c.guiTexture.url, alt: '自定义界面背景预览' }));
-            guiPreviewInfo.textContent = '当前使用上传的界面背景：整张图片会缩放铺满 176×166 界面。' + (lay.compact ? lay.rows + ' 行网格仍使用紧凑槽位（' + compactSlotText(lay) + '），上传背景需按该尺寸对齐。' : '');
-          } else if (!Gen.isDefaultCrafterLayout(c)) {
+          if (!Gen.isDefaultCrafterLayout(c)) {
             var autoBytes = Gen.buildCrafterGuiPng(lay.cols, lay.rows, lay.gridX, lay.gridY, lay.resultX, lay.resultY);
             guiPreviewUrl = URL.createObjectURL(new Blob([autoBytes], { type: 'image/png' }));
             guiPreviewBox.appendChild(h('img', { src: guiPreviewUrl, alt: '自动生成的界面背景预览' }));
             guiPreviewInfo.textContent = '自动适配：按当前网格 / 产物槽 / 玩家背包生成 176×166 背景；' + compactTip + '修改网格大小或坐标会实时更新。';
           } else {
-            guiPreviewInfo.textContent = '默认 3×3 原版布局：留空使用原版工作台背景；调整网格大小或坐标后将自动生成匹配的 176×166 背景。';
+            guiPreviewInfo.textContent = '默认 3×3 原版布局：使用原版工作台背景；调整网格大小或坐标后将自动生成匹配的 176×166 背景。';
           }
         }
         function refreshNote() {
@@ -8816,9 +8913,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           var compact = lay.compact;
           var compactRange = compact ? (73 - lay.rows * step) : 0;
           var itemSize = step - 2;
-          var bgNote = c.guiTexture
-            ? '当前使用上传的自定义背景（整图铺满 176×166' + (compact ? '；' + lay.rows + ' 行仍使用紧凑槽位，上传背景需按 ' + step + 'px 槽距对齐' : '') + '）。'
-            : (Gen.isDefaultCrafterLayout(c) ? '当前使用原版工作台背景（与原版 3×3 布局完全对齐）。' : '当前将自动生成适配该网格/坐标的 176×166 背景' + (compact ? '（' + lay.rows + ' 行紧凑槽位：每格 ' + step + 'px、物品图标 ' + itemSize + '×' + itemSize + '、点击 / 悬停范围 ' + step + '×' + step + '）' : '') + '。');
+          var bgNote = Gen.isDefaultCrafterLayout(c) ? '当前使用原版工作台背景（与原版 3×3 布局完全对齐）。' : '当前将自动生成适配该网格/坐标的 176×166 背景' + (compact ? '（' + lay.rows + ' 行紧凑槽位：每格 ' + step + 'px、物品图标 ' + itemSize + '×' + itemSize + '、点击 / 悬停范围 ' + step + '×' + step + '）' : '') + '。';
           noteEl.textContent = 'ID：' + ns + ':' + c.id + '；网格 ' + dims.cols + '×' + dims.rows + '（' + (dims.cols * step) + '×' + (dims.rows * step) + ' 像素）位于 (' + lay.gridX + ',' + lay.gridY + ')' + (compact ? '，' + lay.rows + ' 行紧凑槽位每格 ' + step + 'px、Y 需为 15-' + compactRange : '') + '，产物槽位于 (' + lay.resultX + ',' + lay.resultY + ')。GUI 尺寸固定 176×166，玩家背包固定在 y=84 以下；' + bgNote;
           refreshGuiPreview();
         }
@@ -8834,12 +8929,10 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })));
         box.appendChild(h('div', { style: 'margin-top:12px' },
           blockTexturePicker({
-            label: '方块材质', holder: c, faceKey: 'faceTextures', upload: c.texture,
+            label: '方块侧面贴图', holder: c, faceKey: 'faceTextures', upload: c.texture,
             onBaseChange: function (u) { c.texture = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           })));
-        box.appendChild(h('div', { style: 'margin-top:10px' },
-          texturePicker({ label: '界面背景（可选）', upload: c.guiTexture, optional: true, guiMode: true, hint: '可选 176×166 PNG（其他比例会拉伸铺满界面）；留空时自动适配：默认 3×3 使用原版背景，自定义网格/坐标自动生成匹配背景；4 行自动使用 14px、5 行使用 11px 紧凑槽位', onChange: function (u) { c.guiTexture = u; refreshNote(); schedulePreview(); } })));
         refreshNote();
         box.appendChild(noteEl);
         box.appendChild(guiPreviewRow);
@@ -8884,7 +8977,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           textField('触发物品 ID（可选）', rt, 'triggerItem', { list: 'dl-items', placeholder: '留空 = 空手右键', hint: '手持该物品右键核心方块才会触发' })));
         box.appendChild(h('div', { style: 'margin-top:12px' },
           blockTexturePicker({
-            label: '核心方块材质', holder: rt, faceKey: 'faceTextures', upload: rt.texture,
+            label: '核心方块侧面贴图', holder: rt, faceKey: 'faceTextures', upload: rt.texture,
             onBaseChange: function (u) { rt.texture = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           })));
@@ -9679,9 +9772,16 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     S.recipes = (restoreUploads(data.recipes) || []).map(function (x) { x._key = nk(); return x; });
     S.mobs = (restoreUploads(data.mobs) || []).map(function (x) { x._key = nk(); return x; });
     S.container = restoreUploads(data.container) || null;
+    if (S.container) { delete S.container.guiTexture; normalizeFaceTextures(S.container, 'faceTextures'); }
     S.redstone = restoreUploads(data.redstone) || null;
+    if (S.redstone) {
+      normalizeFaceTextures(S.redstone, 'faceTextures');
+      normalizeFaceTextures(S.redstone, 'faceTexturesPowered');
+    }
     S.crop = restoreUploads(data.crop) || null;
+    if (S.crop && S.crop.seedsTexture === undefined) S.crop.seedsTexture = null;
     S.altar = restoreUploads(data.altar) || null;
+    if (S.altar) normalizeFaceTextures(S.altar, 'faceTextures');
     S.crafters = (restoreUploads(data.crafters) || []).map(function (x) { x._key = nk(); return normalizeCrafter(x); });
     S.rituals = (restoreUploads(data.rituals) || []).map(function (x) { x._key = nk(); return normalizeRitual(x); });
     var mx = restoreUploads(data.mixins) || {};
@@ -10858,34 +10958,25 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     }
     return canvasToUpload(c, 'ruby_crop_stage' + stage + '.png');
   }
-  function demoGuiTexture() {
-    var c = document.createElement('canvas');
-    c.width = 176; c.height = 166;
-    var ctx = c.getContext('2d');
-    ctx.fillStyle = '#c6c6c6'; ctx.fillRect(0, 0, 176, 166);
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 176, 3); ctx.fillRect(0, 0, 3, 166);
-    ctx.fillStyle = '#555555'; ctx.fillRect(0, 163, 176, 3); ctx.fillRect(173, 0, 3, 166);
-    ctx.fillStyle = '#8b8b8b';
-    for (var r = 0; r < 3; r++) for (var col = 0; col < 3; col++) {
-      var x = 62 + col * 18, y = 17 + r * 18;
-      ctx.fillStyle = '#373737'; ctx.fillRect(x, y, 18, 18);
-      ctx.fillStyle = '#8b8b8b'; ctx.fillRect(x + 1, y + 1, 16, 16);
-      ctx.fillStyle = '#373737'; ctx.fillRect(x + 1, y + 1, 16, 1); ctx.fillRect(x + 1, y + 1, 1, 16);
-    }
-    // player inventory 3x9 + hotbar
-    for (var pr = 0; pr < 3; pr++) for (var pc = 0; pc < 9; pc++) {
-      var px = 8 + pc * 18, py = 84 + pr * 18;
-      ctx.fillStyle = '#373737'; ctx.fillRect(px, py, 18, 18);
-      ctx.fillStyle = '#8b8b8b'; ctx.fillRect(px + 1, py + 1, 16, 16);
-      ctx.fillStyle = '#373737'; ctx.fillRect(px + 1, py + 1, 16, 1); ctx.fillRect(px + 1, py + 1, 1, 16);
-    }
-    for (var hb = 0; hb < 9; hb++) {
-      var hx = 8 + hb * 18, hy = 142;
-      ctx.fillStyle = '#373737'; ctx.fillRect(hx, hy, 18, 18);
-      ctx.fillStyle = '#8b8b8b'; ctx.fillRect(hx + 1, hy + 1, 16, 16);
-      ctx.fillStyle = '#373737'; ctx.fillRect(hx + 1, hy + 1, 16, 1); ctx.fillRect(hx + 1, hy + 1, 1, 16);
-    }
-    return canvasToUpload(c, 'ruby_chest_gui.png');
+  function demoSeedsTexture() {
+    return pixelTexture([
+      '................',
+      '................',
+      '....rr..........',
+      '...rlrr....rr...',
+      '...rrrd...rlrr..',
+      '....dd....rrrd..',
+      '...........dd...',
+      '.....rr.........',
+      '....rlrr...rr...',
+      '....rrrd..rlrr..',
+      '.....dd...rrrd..',
+      '...........dd...',
+      '................',
+      '................',
+      '................',
+      '................'
+    ], { r: '#c22a3a', l: '#ffb3ba', d: '#7a1420' });
   }
 
   function loadDemo() {
@@ -10978,8 +11069,8 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
       var tZombie = demoHumanoidTexture();
       var tCube = demoCubeTexture();
       var tCrop0 = demoCropTexture(0), tCrop1 = demoCropTexture(1), tCrop2 = demoCropTexture(2), tCrop3 = demoCropTexture(3);
+      var tSeeds = demoSeedsTexture();
       var tChest = demoBlockTexture('#8a5a2b', '#b07a3f', '#4f3014', '#f5c84b');
-      var tChestGui = demoGuiTexture();
 
       S.mod.id = 'rubymod'; S.mod.name = '红宝石模组'; S.mod.version = '1.0.0'; S.mod.package = 'com.example.rubymod';
       S.mod.authors = 'Mod Creator'; S.mod.description = '使用 Minecraft Mod Creator 生成的示例模组：红宝石装备、矿石、作物、容器、红石灯、祭坛与生物。'; S.mod.license = 'MIT'; S.mod.icon = tIcon;
@@ -11010,12 +11101,12 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
         { _key: nk(), id: 'ruby_slime', name: '红宝石史莱姆', model: 'cube', behavior: 'hostile', texture: tCube, health: 16, damage: 3, speed: 0.3, followRange: 16, burnsInSunlight: false, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 1 }], xp: 5, spawnEgg: true, naturalSpawn: { enabled: true, weight: 10, minGroup: 1, maxGroup: 2 } },
         { _key: nk(), id: 'ruby_guard', name: '红宝石守卫', model: 'humanoid', behavior: 'neutral', texture: tZombie, health: 30, damage: 5, speed: 0.26, followRange: 24, burnsInSunlight: false, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 2 }], xp: 6, spawnEgg: true, naturalSpawn: { enabled: true, weight: 8, minGroup: 1, maxGroup: 2 }, aggro: { onHurt: true, onNearbyHurt: true, nearbyRadius: 8, equipmentTrigger: true, equipmentSlot: 'head', equipmentItem: 'minecraft:iron_helmet' } }
       ];
-      S.container = { id: 'ruby_chest', name: '红宝石储物箱', texture: tChest, guiTexture: tChestGui, hardness: 2.5, resistance: 2.5, sound: 'wood' };
+      S.container = { id: 'ruby_chest', name: '红宝石储物箱', texture: tChest, hardness: 2.5, resistance: 2.5, sound: 'wood' };
       S.redstone = { id: 'ruby_lamp', name: '红宝石灯', texture: tLampOff, texturePowered: tLampOn, hardness: 3, resistance: 3, sound: 'metal' };
-      S.crop = { id: 'ruby_crop', name: '红宝石作物', seedsId: 'ruby_seeds', seedsName: '红宝石种子', textures: [tCrop0, tCrop1, tCrop2, tCrop3], product: 'rubymod:ruby', hardness: 0, sound: 'crop' };
+      S.crop = { id: 'ruby_crop', name: '红宝石作物', seedsId: 'ruby_seeds', seedsName: '红宝石种子', seedsTexture: tSeeds, textures: [tCrop0, tCrop1, tCrop2, tCrop3], product: 'rubymod:ruby', hardness: 0, sound: 'crop' };
       S.altar = { id: 'ruby_altar', name: '红宝石祭坛', texture: tAltar, requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 0, particle: 'happy_villager', activationSound: 'amethyst_chime', hardness: 3.5, resistance: 3.5, sound: 'stone' };
       S.crafters = [
-        { _key: nk(), id: 'ruby_table', name: '红宝石合成台', texture: tChest, guiTexture: null, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' }
+        { _key: nk(), id: 'ruby_table', name: '红宝石合成台', texture: tChest, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' }
       ];
       S.rituals = [
         { _key: nk(), id: 'ruby_ritual', name: '红宝石召唤仪式', texture: tAltar, summon: 'minecraft:iron_golem', triggerItem: 'rubymod:ruby', consumeTrigger: true, consumeBlocks: false, layers: [{ dy: -2, rows: ['III'] }, { dy: -1, rows: [' I '] }], keys: [{ symbol: 'I', block: 'minecraft:iron_block' }], particle: 'happy_villager', activationSound: 'beacon_activate', hardness: 3.5, resistance: 3.5, sound: 'stone' }

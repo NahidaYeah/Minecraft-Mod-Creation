@@ -27,9 +27,10 @@
   var ALTAR_PARTICLES = { happy_villager: 'HAPPY_VILLAGER', end_rod: 'END_ROD', totem: 'TOTEM_OF_UNDYING', totem_of_undying: 'TOTEM_OF_UNDYING', enchant: 'ENCHANT', crit: 'CRIT', witch: 'WITCH', item_slime: 'ITEM_SLIME' };
   var SPAWN_CATEGORIES = { hostile: 'MONSTER', passive: 'CREATURE', neutral: 'CREATURE' };
   var EQUIP_SLOTS = { head: 'HEAD', chest: 'CHEST', legs: 'LEGS', feet: 'FEET', mainhand: 'MAINHAND' };
-  var BLOCK_FACE_KEYS = ['top', 'bottom', 'north', 'south', 'east', 'west'];
-  var BLOCK_FACE_MODEL_KEYS = { top: 'up', bottom: 'down', north: 'north', south: 'south', east: 'east', west: 'west' };
-  var BLOCK_FACE_LABELS = { top: '顶面', bottom: '底面', north: '北面', south: '南面', east: '东面', west: '西面' };
+  var BLOCK_FACE_KEYS = ['front', 'back', 'top', 'bottom'];
+  var BLOCK_FACE_LABELS = { front: '正面', back: '背面', top: '顶面', bottom: '底面' };
+  var BLOCK_FACINGS = ['north', 'east', 'south', 'west'];
+  var BLOCK_FACING_Y = { north: 0, east: 90, south: 180, west: 270 };
 
   var JAVA_KEYWORDS = ('abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null var record yield sealed permits').split(' ').reduce(function (o, k) { o[k] = true; return o; }, {});
 
@@ -177,7 +178,6 @@
       if (!c.name || !String(c.name).trim()) errors.push(label + ' 缺少显示名称');
       if (!hasBytes(c.texture)) errors.push(label + ' 需要上传方块材质 PNG');
       validateFaceTextures(errors, c.faceTextures, label);
-      if (c.guiTexture && !hasBytes(c.guiTexture)) errors.push(label + ' GUI 材质必须为 PNG');
       var cols = strictInt(c.cols, 3);
       var rows = strictInt(c.rows, 3);
       if (!(cols >= 1 && cols <= 6)) errors.push(label + ' 网格列数需为 1-6 的整数');
@@ -326,7 +326,6 @@
       if (!container.name) errors.push('容器方块缺少显示名称');
       if (!hasBytes(container.texture)) errors.push('容器方块需要上传方块材质 PNG');
       validateFaceTextures(errors, container.faceTextures, '容器方块');
-      if (container.guiTexture && !hasBytes(container.guiTexture)) errors.push('容器 GUI 材质必须为 PNG');
     }
     if (redstone) {
       claimBlockId(redstone.id, '红石方块');
@@ -343,6 +342,7 @@
       if (!crop.name) errors.push('作物缺少方块名称');
       if (!crop.seedsName) errors.push('作物缺少种子名称');
       if (!isMcId(crop.product)) errors.push('作物收获产物 ID 无效');
+      if (!hasBytes(crop.seedsTexture)) errors.push('作物种子需要上传独立物品栏贴图 PNG');
       var texs = crop.textures || [];
       if (texs.length < 4 && crop.texture) texs = [crop.texture, crop.texture, crop.texture, crop.texture];
       if (texs.length < 4 || texs.slice(0, 4).some(function (t) { return !hasBytes(t); })) errors.push('作物需要 4 个生长阶段的 PNG 材质');
@@ -703,7 +703,7 @@
     function add(path, content) { files[path] = content; }
     function addJson(path, obj) { files[path] = jsonStr(obj); }
     function addBytes(path, b) { if (b) files[path] = toBytes(b); }
-    // Cube-rendered special blocks: base texture plus optional per-face overrides (missing faces fall back to base).
+    // Cube-rendered special blocks: base texture is the side face; optional front/back/top/bottom overrides fall back to base.
     function writeCubeBlockModel(modelName, baseTexture, faceTextures) {
       var texBase = 'src/main/resources/assets/' + ns + '/textures/block/';
       addBytes(texBase + modelName + '.png', baseTexture);
@@ -721,11 +721,35 @@
         addJson(modelPath, { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + modelName } });
         return;
       }
-      var textures = { particle: ns + ':block/' + modelName };
-      BLOCK_FACE_KEYS.forEach(function (f) {
-        textures[BLOCK_FACE_MODEL_KEYS[f]] = ns + ':block/' + modelName + (faceHas[f] ? '_' + f : '');
-      });
+      var baseRef = ns + ':block/' + modelName;
+      var textures = {
+        particle: baseRef,
+        north: baseRef + (faceHas.front ? '_front' : ''),
+        south: baseRef + (faceHas.back ? '_back' : ''),
+        east: baseRef,
+        west: baseRef,
+        up: baseRef + (faceHas.top ? '_top' : ''),
+        down: baseRef + (faceHas.bottom ? '_bottom' : '')
+      };
       addJson(modelPath, { parent: 'minecraft:block/cube', textures: textures });
+    }
+    // Horizontal facing variants rotate the base (north) model with the player's placement direction.
+    function facingBlockstate(modelBase, poweredModel) {
+      var variants = {};
+      BLOCK_FACINGS.forEach(function (facing) {
+        var rot = BLOCK_FACING_Y[facing];
+        var plain = { model: ns + ':block/' + modelBase };
+        if (rot) plain.y = rot;
+        if (poweredModel) {
+          variants['facing=' + facing + ',powered=false'] = plain;
+          var lit = { model: ns + ':block/' + poweredModel };
+          if (rot) lit.y = rot;
+          variants['facing=' + facing + ',powered=true'] = lit;
+        } else {
+          variants['facing=' + facing] = plain;
+        }
+      });
+      return { variants: variants };
     }
 
     // ---------------- project files
@@ -1113,7 +1137,8 @@
       addBytes('src/main/resources/assets/' + ns + '/textures/block/' + crop.id + '_stage2.png', cropTextures[2]);
       addBytes('src/main/resources/assets/' + ns + '/textures/block/' + crop.id + '_stage3.png', cropTextures[3]);
       addJson('src/main/resources/assets/' + ns + '/items/' + seedsId + '.json', { model: { type: 'minecraft:model', model: ns + ':item/' + seedsId } });
-      addJson('src/main/resources/assets/' + ns + '/models/item/' + seedsId + '.json', { parent: 'minecraft:item/generated', textures: { layer0: ns + ':block/' + crop.id + '_stage0' } });
+      addBytes('src/main/resources/assets/' + ns + '/textures/item/' + seedsId + '.png', crop.seedsTexture);
+      addJson('src/main/resources/assets/' + ns + '/models/item/' + seedsId + '.json', { parent: 'minecraft:item/generated', textures: { layer0: ns + ':item/' + seedsId } });
       lang['item.' + ns + '.' + seedsId] = crop.seedsName;
       itemBody.push('        ' + seedsField + ' = registerSeeds("' + seedsId + '", ModBlocks.' + field(crop.id) + ');');
     }
@@ -1230,7 +1255,7 @@
       blockFields.push('    public static Block ' + cfid + ';');
       blockFields.push('    public static BlockItem ' + cfid + '_ITEM;');
       writeCubeBlockModel(container.id, container.texture, container.faceTextures);
-      addJson('src/main/resources/assets/' + ns + '/blockstates/' + container.id + '.json', { variants: { '': { model: ns + ':block/' + container.id } } });
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + container.id + '.json', facingBlockstate(container.id));
       addJson('src/main/resources/assets/' + ns + '/items/' + container.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + container.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + container.id + '.json', {
         type: 'minecraft:block',
@@ -1240,9 +1265,6 @@
       var cprops = propsExpr(container.id, { hardness: container.hardness === undefined ? 2.5 : Number(container.hardness), resistance: container.resistance === undefined ? 2.5 : Number(container.resistance), sound: container.sound || 'wood', light: 0, requiresTool: false, extra: [] });
       blockBody.push('        ' + cfid + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + container.id + '"), new StorageBlock(' + cprops + '));');
       blockBody.push('        ' + cfid + '_ITEM = registerBlockItem("' + container.id + '", ' + cfid + ');');
-      if (hasBytes(container.guiTexture)) {
-        addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + container.id + '.png', container.guiTexture);
-      }
     }
 
     // ---------------- redstone block
@@ -1252,12 +1274,7 @@
       blockFields.push('    public static BlockItem ' + rfid + '_ITEM;');
       writeCubeBlockModel(redstone.id, redstone.texture, redstone.faceTextures);
       writeCubeBlockModel(redstone.id + '_powered', redstone.texturePowered, redstone.faceTexturesPowered);
-      addJson('src/main/resources/assets/' + ns + '/blockstates/' + redstone.id + '.json', {
-        variants: {
-          'powered=false': { model: ns + ':block/' + redstone.id },
-          'powered=true': { model: ns + ':block/' + redstone.id + '_powered' }
-        }
-      });
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + redstone.id + '.json', facingBlockstate(redstone.id, redstone.id + '_powered'));
       addJson('src/main/resources/assets/' + ns + '/items/' + redstone.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + redstone.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + redstone.id + '.json', {
         type: 'minecraft:block',
@@ -1305,7 +1322,7 @@
       blockFields.push('    public static Block ' + afid + ';');
       blockFields.push('    public static BlockItem ' + afid + '_ITEM;');
       writeCubeBlockModel(altar.id, altar.texture, altar.faceTextures);
-      addJson('src/main/resources/assets/' + ns + '/blockstates/' + altar.id + '.json', { variants: { '': { model: ns + ':block/' + altar.id } } });
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + altar.id + '.json', facingBlockstate(altar.id));
       addJson('src/main/resources/assets/' + ns + '/items/' + altar.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + altar.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + altar.id + '.json', {
         type: 'minecraft:block',
@@ -1325,14 +1342,12 @@
       blockFields.push('    public static Block ' + cfid2 + ';');
       blockFields.push('    public static BlockItem ' + cfid2 + '_ITEM;');
       var clayout = crafterLayout(c);
-      if (hasBytes(c.guiTexture)) {
-        addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + c.id + '.png', c.guiTexture);
-      } else if (!isDefaultCrafterLayout(c)) {
+      if (!isDefaultCrafterLayout(c)) {
         addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + c.id + '.png',
           buildCrafterGuiPng(clayout.cols, clayout.rows, clayout.gridX, clayout.gridY, clayout.resultX, clayout.resultY));
       }
       writeCubeBlockModel(c.id, c.texture, c.faceTextures);
-      addJson('src/main/resources/assets/' + ns + '/blockstates/' + c.id + '.json', { variants: { '': { model: ns + ':block/' + c.id } } });
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + c.id + '.json', facingBlockstate(c.id));
       addJson('src/main/resources/assets/' + ns + '/items/' + c.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + c.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + c.id + '.json', {
         type: 'minecraft:block',
@@ -1355,7 +1370,7 @@
       blockFields.push('    public static Block ' + rfid2 + ';');
       blockFields.push('    public static BlockItem ' + rfid2 + '_ITEM;');
       writeCubeBlockModel(rt.id, rt.texture, rt.faceTextures);
-      addJson('src/main/resources/assets/' + ns + '/blockstates/' + rt.id + '.json', { variants: { '': { model: ns + ':block/' + rt.id } } });
+      addJson('src/main/resources/assets/' + ns + '/blockstates/' + rt.id + '.json', facingBlockstate(rt.id));
       addJson('src/main/resources/assets/' + ns + '/items/' + rt.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + rt.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + rt.id + '.json', {
         type: 'minecraft:block',
@@ -1670,6 +1685,8 @@
       add('src/main/java/' + pkgPath + '/RedstonePoweredBlock.java',
         'package ' + pkg + ';\n\n' +
         'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.core.Direction;\n' +
+        'import net.minecraft.world.item.context.BlockPlaceContext;\n' +
         'import net.minecraft.world.level.Level;\n' +
         'import net.minecraft.world.level.block.Block;\n' +
         'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
@@ -1677,16 +1694,22 @@
         'import net.minecraft.world.level.block.state.StateDefinition;\n' +
         'import net.minecraft.world.level.block.state.properties.BlockStateProperties;\n' +
         'import net.minecraft.world.level.block.state.properties.BooleanProperty;\n' +
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;\n' +
         'import net.minecraft.world.level.redstone.Orientation;\n\n' +
         'public class RedstonePoweredBlock extends Block {\n' +
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;\n' +
         '    public static final BooleanProperty POWERED = BlockStateProperties.POWERED;\n\n' +
         '    public RedstonePoweredBlock(BlockBehaviour.Properties properties) {\n' +
         '        super(properties);\n' +
-        '        this.registerDefaultState(this.stateDefinition.any().setValue(POWERED, Boolean.FALSE));\n' +
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(POWERED, Boolean.FALSE));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {\n' +
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
-        '        builder.add(POWERED);\n' +
+        '        builder.add(FACING, POWERED);\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, Orientation orientation, boolean movedByPiston) {\n' +
@@ -1714,6 +1737,7 @@
       add('src/main/java/' + pkgPath + '/AltarBlock.java',
         'package ' + pkg + ';\n\n' +
         'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.core.Direction;\n' +
         'import net.minecraft.core.Holder;\n' +
         'import net.minecraft.core.particles.ParticleOptions;\n' +
         'import net.minecraft.server.level.ServerLevel;\n' +
@@ -1723,12 +1747,17 @@
         'import net.minecraft.world.effect.MobEffect;\n' +
         'import net.minecraft.world.effect.MobEffectInstance;\n' +
         'import net.minecraft.world.entity.player.Player;\n' +
+        'import net.minecraft.world.item.context.BlockPlaceContext;\n' +
         'import net.minecraft.world.level.Level;\n' +
         'import net.minecraft.world.level.block.Block;\n' +
         'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
         'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.level.block.state.StateDefinition;\n' +
+        'import net.minecraft.world.level.block.state.properties.BlockStateProperties;\n' +
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;\n' +
         'import net.minecraft.world.phys.BlockHitResult;\n\n' +
         'public class AltarBlock extends Block {\n' +
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;\n' +
         '    private final Block requiredBlock;\n' +
         '    private final Holder<MobEffect> effect;\n' +
         '    private final int duration;\n' +
@@ -1743,6 +1772,15 @@
         '        this.amplifier = amplifier;\n' +
         '        this.particle = particle;\n' +
         '        this.activationSound = activationSound;\n' +
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {\n' +
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
+        '        builder.add(FACING);\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {\n' +
@@ -1812,17 +1850,33 @@
       add('src/main/java/' + pkgPath + '/StorageBlock.java',
         'package ' + pkg + ';\n\n' +
         'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.core.Direction;\n' +
         'import net.minecraft.world.InteractionResult;\n' +
         'import net.minecraft.world.entity.player.Player;\n' +
+        'import net.minecraft.world.item.context.BlockPlaceContext;\n' +
         'import net.minecraft.world.level.Level;\n' +
         'import net.minecraft.world.level.block.BaseEntityBlock;\n' +
+        'import net.minecraft.world.level.block.Block;\n' +
         'import net.minecraft.world.level.block.entity.BlockEntity;\n' +
         'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
         'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.level.block.state.StateDefinition;\n' +
+        'import net.minecraft.world.level.block.state.properties.BlockStateProperties;\n' +
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;\n' +
         'import net.minecraft.world.phys.BlockHitResult;\n\n' +
         'public class StorageBlock extends BaseEntityBlock {\n' +
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;\n\n' +
         '    public StorageBlock(BlockBehaviour.Properties properties) {\n' +
         '        super(properties);\n' +
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {\n' +
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
+        '        builder.add(FACING);\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {\n' +
@@ -2019,17 +2073,33 @@
       add('src/main/java/' + pkgPath + '/' + cblock + '.java',
         'package ' + pkg + ';\n\n' +
         'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.core.Direction;\n' +
         'import net.minecraft.world.InteractionResult;\n' +
         'import net.minecraft.world.entity.player.Player;\n' +
+        'import net.minecraft.world.item.context.BlockPlaceContext;\n' +
         'import net.minecraft.world.level.Level;\n' +
         'import net.minecraft.world.level.block.BaseEntityBlock;\n' +
+        'import net.minecraft.world.level.block.Block;\n' +
         'import net.minecraft.world.level.block.entity.BlockEntity;\n' +
         'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
         'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.level.block.state.StateDefinition;\n' +
+        'import net.minecraft.world.level.block.state.properties.BlockStateProperties;\n' +
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;\n' +
         'import net.minecraft.world.phys.BlockHitResult;\n\n' +
         'public class ' + cblock + ' extends BaseEntityBlock {\n' +
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;\n\n' +
         '    public ' + cblock + '(BlockBehaviour.Properties properties) {\n' +
         '        super(properties);\n' +
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {\n' +
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
+        '        builder.add(FACING);\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {\n' +
@@ -2477,6 +2547,7 @@
       add('src/main/java/' + pkgPath + '/' + rblock + '.java',
         'package ' + pkg + ';\n\n' +
         'import net.minecraft.core.BlockPos;\n' +
+        'import net.minecraft.core.Direction;\n' +
         'import net.minecraft.core.particles.ParticleTypes;\n' +
         'import net.minecraft.core.registries.BuiltInRegistries;\n' +
         'import net.minecraft.resources.Identifier;\n' +
@@ -2492,13 +2563,18 @@
         'import net.minecraft.world.item.Item;\n' +
         'import net.minecraft.world.item.ItemStack;\n' +
         'import net.minecraft.world.item.Items;\n' +
+        'import net.minecraft.world.item.context.BlockPlaceContext;\n' +
         'import net.minecraft.world.level.Level;\n' +
         'import net.minecraft.world.level.block.Block;\n' +
         'import net.minecraft.world.level.block.Blocks;\n' +
         'import net.minecraft.world.level.block.state.BlockBehaviour;\n' +
         'import net.minecraft.world.level.block.state.BlockState;\n' +
+        'import net.minecraft.world.level.block.state.StateDefinition;\n' +
+        'import net.minecraft.world.level.block.state.properties.BlockStateProperties;\n' +
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;\n' +
         'import net.minecraft.world.phys.BlockHitResult;\n\n' +
         'public class ' + rblock + ' extends Block {\n' +
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;\n' +
         '    private static final int[] LAYER_DY = new int[] { ' + dyArr + ' };\n' +
         '    private static final String[][] LAYER_ROWS = new String[][] { ' + rowsArr + ' };\n' +
         '    private static final String[][] SYMBOLS = new String[][] { ' + symPairs.join(', ') + ' };\n' +
@@ -2508,6 +2584,15 @@
         '    private static final boolean CONSUME_BLOCKS = ' + (rt.consumeBlocks ? 'true' : 'false') + ';\n\n' +
         '    public ' + rblock + '(BlockBehaviour.Properties properties) {\n' +
         '        super(properties);\n' +
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {\n' +
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {\n' +
+        '        builder.add(FACING);\n' +
         '    }\n\n' +
         '    @Override\n' +
         '    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {\n' +
@@ -3201,13 +3286,6 @@
       });
 
       if (container) {
-        var storageCustomGui = hasBytes(container.guiTexture);
-        var guiExpr = storageCustomGui
-          ? 'Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "textures/gui/container/' + container.id + '.png")'
-          : 'Identifier.withDefaultNamespace("textures/gui/container/dispenser.png")';
-        var storageBlit = storageCustomGui
-          ? '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight);\n'
-          : '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);\n';
         add(cp + 'StorageScreen.java',
           'package ' + pkg + '.client;\n\n' +
           'import net.minecraft.client.gui.GuiGraphicsExtractor;\n' +
@@ -3216,10 +3294,9 @@
           'import net.minecraft.network.chat.Component;\n' +
           'import net.minecraft.resources.Identifier;\n' +
           'import net.minecraft.world.entity.player.Inventory;\n' +
-          'import ' + pkg + '.' + className + ';\n' +
           'import ' + pkg + '.StorageMenu;\n\n' +
           'public class StorageScreen extends AbstractContainerScreen<StorageMenu> {\n' +
-          '    private static final Identifier TEXTURE = ' + guiExpr + ';\n\n' +
+          '    private static final Identifier TEXTURE = Identifier.withDefaultNamespace("textures/gui/container/dispenser.png");\n\n' +
           '    public StorageScreen(StorageMenu menu, Inventory inventory, Component title) {\n' +
           '        super(menu, inventory, title, 176, 166);\n' +
           '    }\n\n' +
@@ -3231,7 +3308,7 @@
           '    @Override\n' +
           '    public void extractBackground(GuiGraphicsExtractor graphics) {\n' +
           '        super.extractBackground(graphics);\n' +
-          storageBlit +
+          '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);\n' +
           '    }\n' +
           '}\n');
         clientInitLines.push('        Registry.register(BuiltInClientRegistries.MENU_SCREEN, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + container.id + '"), (MenuScreens.ScreenConstructor<StorageMenu, StorageScreen>) (menu, inventory, title) -> new StorageScreen(menu, inventory, title));');
@@ -3248,7 +3325,7 @@
         var compactItemSize = compactSlotSize - 2;
         var compactScale = compactItemSize / 16;
         var compactTextScale = Math.max(compactScale, 0.65);
-        var crafterCustomGui = hasBytes(c.guiTexture) || !isDefaultCrafterLayout(c);
+        var crafterCustomGui = !isDefaultCrafterLayout(c);
         var guiExpr = crafterCustomGui
           ? 'Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "textures/gui/container/' + c.id + '.png")'
           : 'Identifier.withDefaultNamespace("textures/gui/container/crafting_table.png")';

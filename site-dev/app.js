@@ -287,7 +287,7 @@
     return arr;
   }
 
-  function readPngFile(file, guiMode) {
+  function readPngFile(file) {
     return new Promise(function (resolve, reject) {
       if (!file) { reject(new Error('未选择文件')); return; }
       var nameOk = /\.png$/i.test(file.name || '');
@@ -307,14 +307,8 @@
         img.onload = function () {
           var w = img.naturalWidth, hh = img.naturalHeight;
           var warn = '';
-          if (guiMode) {
-            if (hh > 0 && Math.abs(w / hh - 176 / 166) > 0.02) {
-              warn = '图片比例为 ' + w + '×' + hh + '，并非 176×166（176:166）；显示时会拉伸铺满 176×166 界面';
-            }
-          } else {
-            if (w !== hh) warn = '非正方形贴图（' + w + '×' + hh + '），可能导致显示异常；建议使用 16×16 或 32×32 正方形 PNG';
-            else if (w !== 16 && w !== 32 && w !== 64) warn = '尺寸 ' + w + '×' + hh + '，建议 16×16 / 32×32（仍可使用）';
-          }
+          if (w !== hh) warn = '非正方形贴图（' + w + '×' + hh + '），可能导致显示异常；建议使用 16×16 或 32×32 正方形 PNG';
+          else if (w !== 16 && w !== 32 && w !== 64) warn = '尺寸 ' + w + '×' + hh + '，建议 16×16 / 32×32（仍可使用）';
           if (bytes.length > 1024 * 1024) warn = (warn ? warn + '；' : '') + '文件超过 1MB，可能拖慢游戏加载';
           resolve({ name: file.name || 'texture.png', bytes: bytes, url: url, width: w, height: hh, square: w === hh, warn: warn });
         };
@@ -365,7 +359,7 @@
     fileInput.addEventListener('change', function () {
       var f = fileInput.files && fileInput.files[0];
       if (!f) return;
-      readPngFile(f, !!opts.guiMode).then(function (u) {
+      readPngFile(f).then(function (u) {
         up = u;
         paint();
         opts.onChange(u);
@@ -381,18 +375,30 @@
     return root;
   }
 
-  // Special blocks (cube models): optional per-face texture overrides mapped to world directions.
+  // Special blocks: base texture is the side face; optional front/back/top/bottom overrides rotate with the player's placement facing.
   var BLOCK_FACE_KEYS = [
+    { key: 'front', label: '正面', dir: 'FRONT', hint: '朝向玩家放置方向（放置后正面朝向玩家）' },
+    { key: 'back', label: '背面', dir: 'BACK', hint: '与正面相对（背对玩家）' },
     { key: 'top', label: '顶面', dir: 'UP', hint: '朝上（Y+）' },
-    { key: 'bottom', label: '底面', dir: 'DOWN', hint: '朝下（Y-）' },
-    { key: 'north', label: '北面', dir: 'NORTH', hint: '朝北（Z-）' },
-    { key: 'south', label: '南面', dir: 'SOUTH', hint: '朝南（Z+）' },
-    { key: 'west', label: '西面', dir: 'WEST', hint: '朝西（X-）' },
-    { key: 'east', label: '东面', dir: 'EAST', hint: '朝东（X+）' }
+    { key: 'bottom', label: '底面', dir: 'DOWN', hint: '朝下（Y-）' }
   ];
+  var LEGACY_FACE_KEY_MAP = { top: 'top', bottom: 'bottom', north: 'front', south: 'back' };
+  function normalizeFaceTextures(holder, key) {
+    var raw = holder[key];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { holder[key] = {}; return holder[key]; }
+    var out = {};
+    BLOCK_FACE_KEYS.forEach(function (f) {
+      if (raw[f.key] && raw[f.key].bytes) out[f.key] = raw[f.key];
+    });
+    Object.keys(LEGACY_FACE_KEY_MAP).forEach(function (oldKey) {
+      var newKey = LEGACY_FACE_KEY_MAP[oldKey];
+      if (!out[newKey] && raw[oldKey] && raw[oldKey].bytes) out[newKey] = raw[oldKey];
+    });
+    holder[key] = out;
+    return out;
+  }
   function ensureFaceTextures(holder, key) {
-    if (!holder[key] || typeof holder[key] !== 'object' || Array.isArray(holder[key])) holder[key] = {};
-    return holder[key];
+    return normalizeFaceTextures(holder, key);
   }
   function uploadBytesMap(map) {
     if (!map || typeof map !== 'object' || Array.isArray(map)) return null;
@@ -409,17 +415,18 @@
     var wrap = h('div', { class: 'block-tex' + (opts.cls ? ' ' + opts.cls : '') });
     wrap.appendChild(texturePicker({
       label: opts.label, upload: opts.upload, required: true,
-      hint: opts.hint || '统一材质：所有未单独设置的面默认使用；也作为物品栏与卡片图标',
+      hint: opts.hint || '默认只有侧面贴图；未添加的其他面都会沿用此贴图；也作为物品栏与卡片图标',
       onChange: function (u) { opts.upload = u; if (opts.onBaseChange) opts.onBaseChange(u); }
     }));
     var countEl = h('span', { class: 'face-count' });
     var grid = h('div', { class: 'face-grid' });
+    var addRow = h('div', { class: 'face-add-row' });
     var fileInput = h('input', { type: 'file', accept: 'image/png,.png', style: 'display:none' });
     var uploadTarget = null;
     function refreshHeader() {
       var n = 0;
       BLOCK_FACE_KEYS.forEach(function (f) { if (faces[f.key]) n++; });
-      countEl.textContent = n ? '已单独设置 ' + n + '/6 面' : '未单独设置（6 面统一）';
+      countEl.textContent = n ? '已添加 ' + n + '/' + BLOCK_FACE_KEYS.length + ' 个面' : '默认仅侧面';
       countEl.className = 'face-count' + (n ? '' : ' off');
     }
     function choose(faceKey) { uploadTarget = faceKey; fileInput.value = ''; fileInput.click(); }
@@ -428,53 +435,59 @@
       if (!f || !uploadTarget) return;
       var faceKey = uploadTarget;
       var face = BLOCK_FACE_KEYS.filter(function (x) { return x.key === faceKey; })[0];
-      readPngFile(f, false).then(function (u) {
+      readPngFile(f).then(function (u) {
         faces[faceKey] = u;
         paintFaces();
         if (opts.onFaceChange) opts.onFaceChange(faceKey, u);
-        toast('已上传' + (face ? face.label : '分面') + '贴图 ' + u.width + '×' + u.height + '：' + u.name, u.warn ? 'gold' : '');
+        toast('已添加' + (face ? face.label : '分面') + '贴图 ' + u.width + '×' + u.height + '：' + u.name, u.warn ? 'gold' : '');
       }, function (err) { toast(err.message, 'error'); });
     });
     function paintFaces() {
       refreshHeader();
       grid.replaceChildren();
+      addRow.replaceChildren();
+      var missing = [];
       BLOCK_FACE_KEYS.forEach(function (face) {
         var u = faces[face.key] || null;
-        var cell = h('div', { class: 'face-cell' + (u ? ' on' : '') });
+        if (!u) { missing.push(face); return; }
+        var cell = h('div', { class: 'face-cell on' });
         cell.appendChild(h('div', { class: 'face-cell-head' },
           h('span', { text: face.label }),
           h('span', { class: 'face-dir', text: face.dir, title: face.hint })));
-        var slot = h('div', { class: 'texture-slot small' + (u && u.warn ? ' warn' : ''), tabindex: '0', role: 'button', title: (u ? '点击更换 PNG' : '点击上传 PNG') + ' · ' + face.hint });
-        if (u) slot.appendChild(h('img', { src: u.url, alt: face.label + '贴图预览' }));
-        else slot.appendChild(h('span', { class: 'slot-plus', text: '+' }));
+        var slot = h('div', { class: 'texture-slot small' + (u.warn ? ' warn' : ''), tabindex: '0', role: 'button', title: '点击更换 PNG · ' + face.hint });
+        slot.appendChild(h('img', { src: u.url, alt: face.label + '贴图预览' }));
         slot.addEventListener('click', function () { choose(face.key); });
         slot.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(face.key); } });
         var info = h('div', { class: 'face-cell-info' });
-        if (u) {
-          info.appendChild(h('div', { class: 'face-meta' + (u.warn ? ' warn' : ''), text: u.width + '×' + u.height, title: u.warn || (u.width + '×' + u.height + ' · ' + u.name) }));
-          info.appendChild(h('div', { class: 'face-name', text: u.name, title: u.name }));
-          info.appendChild(h('div', { class: 'face-btns' },
-            h('button', { class: 'btn tiny danger', type: 'button', text: '移除', title: '移除该分面贴图，恢复沿用统一材质', onclick: function (e) {
-              e.preventDefault();
-              faces[face.key] = null;
-              paintFaces();
-              if (opts.onFaceChange) opts.onFaceChange(face.key, null);
-            } })));
-        } else {
-          info.appendChild(h('div', { class: 'face-meta', text: '沿用统一材质' }));
-          info.appendChild(h('div', { class: 'face-btns' },
-            h('button', { class: 'btn tiny', type: 'button', text: '上传', onclick: function (e) { e.preventDefault(); choose(face.key); } })));
-        }
+        info.appendChild(h('div', { class: 'face-meta' + (u.warn ? ' warn' : ''), text: u.width + '×' + u.height, title: u.warn || (u.width + '×' + u.height + ' · ' + u.name) }));
+        info.appendChild(h('div', { class: 'face-name', text: u.name, title: u.name }));
+        info.appendChild(h('div', { class: 'face-btns' },
+          h('button', { class: 'btn tiny', type: 'button', text: '更换', onclick: function (e) { e.preventDefault(); choose(face.key); } }),
+          h('button', { class: 'btn tiny danger', type: 'button', text: '移除', title: '移除该分面贴图，恢复沿用侧面贴图', onclick: function (e) {
+            e.preventDefault();
+            delete faces[face.key];
+            paintFaces();
+            if (opts.onFaceChange) opts.onFaceChange(face.key, null);
+          } })));
         cell.appendChild(h('div', { class: 'face-cell-row' }, slot, info));
         grid.appendChild(cell);
       });
+      if (missing.length) {
+        addRow.appendChild(h('span', { class: 'face-add-label', text: '添加其他面：' }));
+        missing.forEach(function (face) {
+          addRow.appendChild(h('button', { class: 'btn tiny', type: 'button', text: '+ ' + face.label, title: face.hint, onclick: function (e) { e.preventDefault(); choose(face.key); } }));
+        });
+      } else {
+        addRow.appendChild(h('span', { class: 'hint', text: '已添加全部可选面（正面 / 背面 / 顶面 / 底面）。' }));
+      }
     }
     paintFaces();
     wrap.appendChild(h('div', { class: 'face-tex-panel' },
       h('div', { class: 'face-head' },
-        h('span', { class: 'face-title' }, '分面贴图', countEl),
-        h('span', { class: 'hint', text: '可选：为顶面 / 底面 / 四个侧面分别上传 PNG（点击图标可更换）；留空的面沿用统一材质。按世界方向固定显示，不随玩家朝向旋转。' })),
+        h('span', { class: 'face-title' }, '其他面贴图', countEl),
+        h('span', { class: 'hint', text: '默认只有侧面贴图：点击下方按钮可添加正面 / 背面 / 顶面 / 底面，未添加的面都沿用侧面贴图。方块放置时正面朝向玩家，并随玩家朝向旋转。' })),
       grid,
+      addRow,
       fileInput));
     return wrap;
   }
@@ -647,7 +660,7 @@
     var list = [];
     S.items.forEach(function (it) { list.push({ id: ns + ':' + it.id, label: it.name || it.id, upload: it.texture, kind: 'item' }); });
     S.blocks.forEach(function (b) { list.push({ id: ns + ':' + b.id, label: b.name || b.id, upload: b.texture, kind: 'block' }); });
-    if (S.crop) list.push({ id: ns + ':' + (S.crop.seedsId || (S.crop.id + '_seeds')), label: S.crop.seedsName || '种子', upload: S.crop.textures && S.crop.textures[0], kind: 'seeds' });
+    if (S.crop) list.push({ id: ns + ':' + (S.crop.seedsId || (S.crop.id + '_seeds')), label: S.crop.seedsName || '种子', upload: S.crop.seedsTexture, kind: 'seeds' });
     if (S.container) list.push({ id: ns + ':' + S.container.id, label: S.container.name || S.container.id, upload: S.container.texture, kind: 'block' });
     if (S.redstone) list.push({ id: ns + ':' + S.redstone.id, label: S.redstone.name || S.redstone.id, upload: S.redstone.texture, kind: 'block' });
     if (S.altar) list.push({ id: ns + ':' + S.altar.id, label: S.altar.name || S.altar.id, upload: S.altar.texture, kind: 'block' });
@@ -1355,7 +1368,6 @@
       container: S.container ? {
         id: String(S.container.id || '').trim(), name: S.container.name || '', texture: S.container.texture ? S.container.texture.bytes : null,
         faceTextures: uploadBytesMap(S.container.faceTextures),
-        guiTexture: S.container.guiTexture ? S.container.guiTexture.bytes : null,
         hardness: numOr(S.container.hardness, 2.5), resistance: numOr(S.container.resistance, 2.5), sound: S.container.sound
       } : null,
       redstone: S.redstone ? {
@@ -1367,6 +1379,7 @@
       } : null,
       crop: S.crop ? {
         id: String(S.crop.id || '').trim(), name: S.crop.name || '', seedsId: String(S.crop.seedsId || '').trim(), seedsName: S.crop.seedsName || '',
+        seedsTexture: S.crop.seedsTexture ? S.crop.seedsTexture.bytes : null,
         textures: (S.crop.textures || []).map(function (t) { return t ? t.bytes : null; }),
         product: String(S.crop.product || '').trim(), hardness: numOr(S.crop.hardness, 0), sound: S.crop.sound
       } : null,
@@ -1382,7 +1395,6 @@
         return {
           id: String(c.id || '').trim(), name: c.name || '', texture: c.texture ? c.texture.bytes : null,
           faceTextures: uploadBytesMap(c.faceTextures),
-          guiTexture: c.guiTexture ? c.guiTexture.bytes : null,
           cols: cd.cols, rows: cd.rows,
           gridX: Math.round(numOr(c.gridX, 30)), gridY: Math.round(numOr(c.gridY, 17)),
           resultX: Math.round(numOr(c.resultX, 124)), resultY: Math.round(numOr(c.resultY, 35)),
@@ -2264,27 +2276,28 @@
 
   // ---------------------------------------------------------------- special blocks
   function newContainer() {
-    return { id: nextId('storage_box'), name: '储物箱方块', texture: null, faceTextures: {}, guiTexture: null, hardness: 2.5, resistance: 2.5, sound: 'wood' };
+    return { id: nextId('storage_box'), name: '储物箱方块', texture: null, faceTextures: {}, hardness: 2.5, resistance: 2.5, sound: 'wood' };
   }
   function newRedstone() {
     return { id: nextId('redstone_lamp'), name: '红石机关方块', texture: null, faceTextures: {}, texturePowered: null, faceTexturesPowered: {}, hardness: 3, resistance: 3, sound: 'metal' };
   }
   function newCrop() {
     var id = nextId('ruby_crop');
-    return { id: id, name: '新作物', seedsId: nextId(id + '_seeds'), seedsName: '作物种子', textures: [null, null, null, null], product: 'minecraft:wheat', hardness: 0, sound: 'crop' };
+    return { id: id, name: '新作物', seedsId: nextId(id + '_seeds'), seedsName: '作物种子', seedsTexture: null, textures: [null, null, null, null], product: 'minecraft:wheat', hardness: 0, sound: 'crop' };
   }
   function newAltar() {
     return { id: nextId('altar'), name: '祭坛', texture: null, faceTextures: {}, requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 0, particle: 'happy_villager', activationSound: 'amethyst_chime', hardness: 3.5, resistance: 3.5, sound: 'stone' };
   }
   function newCrafter() {
     var id = nextId('gem_table');
-    return { _key: nk(), id: id, name: '新合成台', texture: null, faceTextures: {}, guiTexture: null, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' };
+    return { _key: nk(), id: id, name: '新合成台', texture: null, faceTextures: {}, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' };
   }
   function normalizeCrafter(c) {
     if (!c._key) c._key = nk();
     if (!c.name) c.name = '合成台';
     if (!c.sound) c.sound = 'wood';
-    if (!c.faceTextures || typeof c.faceTextures !== 'object' || Array.isArray(c.faceTextures)) c.faceTextures = {};
+    delete c.guiTexture;
+    normalizeFaceTextures(c, 'faceTextures');
     if (c.cols === undefined || c.cols === '') c.cols = 3;
     if (c.rows === undefined || c.rows === '') c.rows = 3;
     if (c.gridX === undefined || c.gridX === '') c.gridX = 30;
@@ -2306,7 +2319,7 @@
   function normalizeRitual(rt) {
     if (!rt._key) rt._key = nk();
     if (!rt.name) rt.name = '召唤仪式方块';
-    if (!rt.faceTextures || typeof rt.faceTextures !== 'object' || Array.isArray(rt.faceTextures)) rt.faceTextures = {};
+    normalizeFaceTextures(rt, 'faceTextures');
     if (!Array.isArray(rt.layers) || !rt.layers.length) rt.layers = [{ dy: 0, rows: [' # '] }];
     if (!Array.isArray(rt.keys)) rt.keys = [];
     if (!rt.particle) rt.particle = 'happy_villager';
@@ -2365,7 +2378,7 @@
     // container
     var cBody;
     if (!S.container) {
-      cBody = h('div', {}, h('div', { class: 'note', text: '9 格简单储物方块：右键打开容器界面，支持存入/取出物品与快捷移动；界面背景可自定义为 176×166 PNG（其他比例会拉伸铺满界面）。' }),
+      cBody = h('div', {}, h('div', { class: 'note', text: '9 格简单储物方块：右键打开容器界面，支持存入/取出物品与快捷移动；使用原版发射器样式界面背景（176×166）。' }),
         h('button', { class: 'btn primary small', type: 'button', text: '启用储物容器方块', onclick: function () { S.container = newContainer(); openCards['sp_container'] = true; renderSpecial(); refreshStructure(); } }));
     } else {
       var c = S.container;
@@ -2376,15 +2389,14 @@
           selectField('放置音效', c, 'sound', SOUND_OPTS)),
         h('div', { style: 'margin-top:12px' },
           blockTexturePicker({
-            label: '方块材质', holder: c, faceKey: 'faceTextures', upload: c.texture,
+            label: '侧面贴图', holder: c, faceKey: 'faceTextures', upload: c.texture,
             onBaseChange: function (u) { c.texture = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           })),
-        h('div', { class: 'grid3', style: 'margin-top:12px' },
-          texturePicker({ label: '界面背景', upload: c.guiTexture, optional: true, guiMode: true, hint: '建议 176×166 PNG；留空使用原版发射器界面背景；上传的图片会自适应铺满 176×166', onChange: function (u) { c.guiTexture = u; schedulePreview(); } }),
+        h('div', { class: 'grid2', style: 'margin-top:12px;max-width:420px' },
           numField('硬度', c, 'hardness', { min: 0, step: '0.5' }),
           numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })),
-        h('div', { class: 'note', html: '右键打开 9 格储物界面（3×3 物品槽 + 玩家背包），支持快捷移动；破坏方块时内容物会掉落到地面。容器 ID：<b>' + ns + ':' + c.id + '</b>' }));
+        h('div', { class: 'note', html: '右键打开 9 格储物界面（3×3 物品槽 + 玩家背包），使用原版发射器样式界面背景，支持快捷移动；破坏方块时内容物会掉落到地面。容器 ID：<b>' + ns + ':' + c.id + '</b>' }));
     }
     specialListEl.appendChild(card('sp_container', {
       iconUpload: S.container && S.container.texture, glyph: '箱', title: '储物容器方块', sub: '9 格简易容器 · 右键打开 GUI',
@@ -2410,14 +2422,14 @@
           selectField('放置音效', rd, 'sound', SOUND_OPTS)),
         h('div', { class: 'grid2', style: 'margin-top:12px' },
           blockTexturePicker({
-            label: '未充能材质', holder: rd, faceKey: 'faceTextures', upload: rd.texture,
-            hint: '统一材质：未充能状态默认使用；未单独设置的面沿用此贴图',
+            label: '未充能侧面贴图', holder: rd, faceKey: 'faceTextures', upload: rd.texture,
+            hint: '未充能状态的默认侧面贴图：未添加的其他面都沿用此贴图；也作为物品栏与卡片图标',
             onBaseChange: function (u) { rd.texture = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           }),
           blockTexturePicker({
-            label: '充能（点亮）材质', holder: rd, faceKey: 'faceTexturesPowered', upload: rd.texturePowered,
-            hint: '统一材质：充能点亮状态默认使用；未单独设置的面沿用此贴图',
+            label: '充能（点亮）侧面贴图', holder: rd, faceKey: 'faceTexturesPowered', upload: rd.texturePowered,
+            hint: '充能点亮状态的默认侧面贴图：未添加的其他面都沿用此贴图',
             onBaseChange: function (u) { rd.texturePowered = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           })),
@@ -2439,7 +2451,7 @@
     // crop
     var crBody;
     if (!S.crop) {
-      crBody = h('div', {}, h('div', { class: 'note', text: '自定义作物：需要种子物品与 4 张生长阶段材质（幼苗 → 成熟），玩家用种子右键耕地点种，等待随机刻生长，成熟后收获产物与种子。' }),
+      crBody = h('div', {}, h('div', { class: 'note', text: '自定义作物：需要种子物品（独立物品栏贴图）与 4 张生长阶段材质（幼苗 → 成熟），玩家用种子右键耕地点种，等待随机刻生长，成熟后收获产物与种子。' }),
         h('button', { class: 'btn primary small', type: 'button', text: '启用自定义作物', onclick: function () { S.crop = newCrop(); openCards['sp_crop'] = true; renderSpecial(); refreshStructure(); } }));
     } else {
       var cr = S.crop;
@@ -2469,9 +2481,16 @@
           numField('硬度', cr, 'hardness', { min: 0, step: '0.1', hint: '建议 0，类似原版作物' }),
           selectField('音效', cr, 'sound', SOUND_OPTS),
           h('div', { class: 'field' }, h('label', { class: 'lbl', text: '种植说明' }), h('div', { class: 'hint', style: 'padding-top:6px', text: '种子可右键耕地点种，共 4 个阶段，成熟后破坏或右键收获。' }))),
-        h('div', { class: 'subhead', text: '4 个生长阶段材质（PNG）' }),
+        h('div', { class: 'subhead', text: '种子物品贴图（物品栏，PNG）' }),
+        h('div', { style: 'max-width:520px' },
+          texturePicker({
+            label: '种子物品贴图', upload: cr.seedsTexture, required: true,
+            hint: '仅用于物品栏中的种子物品图标；不会与作物放置后的生长阶段贴图共用',
+            onChange: function (u) { cr.seedsTexture = u; refreshStructure(); }
+          })),
+        h('div', { class: 'subhead', text: '4 个生长阶段材质（PNG，放置后显示）' }),
         cropGrid,
-        h('div', { class: 'note', html: '种子物品 <b>' + ns + ':' + (cr.seedsId || '') + '</b> 会自动加入创造标签页与物品模型（使用阶段 0 材质）；作物方块会自动加入 minecraft:crops 与 maintains_farmland 标签，并随机的在耕地上生长。' }));
+        h('div', { class: 'note', html: '种子物品 <b>' + ns + ':' + (cr.seedsId || '') + '</b> 使用上方单独上传的物品栏贴图生成物品模型（不再共用阶段 0 材质），并自动加入创造标签页；作物方块会自动加入 minecraft:crops 与 maintains_farmland 标签，并随机在耕地上生长。' }));
     }
     specialListEl.appendChild(card('sp_crop', {
       iconUpload: S.crop && S.crop.textures && S.crop.textures[3], glyph: '苗', title: '自定义作物', sub: '种子物品 + 耕地种植 + 4 阶段生长 + 收获',
@@ -2497,7 +2516,7 @@
           selectField('放置音效', al, 'sound', SOUND_OPTS)),
         h('div', { style: 'margin-top:12px' },
           blockTexturePicker({
-            label: '祭坛材质', holder: al, faceKey: 'faceTextures', upload: al.texture,
+            label: '祭坛侧面贴图', holder: al, faceKey: 'faceTextures', upload: al.texture,
             onBaseChange: function (u) { al.texture = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           })),
@@ -2587,16 +2606,13 @@
           guiPreviewBox.replaceChildren();
           var lay = Gen.crafterLayout(c);
           var compactTip = lay.compact ? lay.rows + ' 行使用紧凑槽位（' + compactSlotText(lay) + '）；' : '';
-          if (c.guiTexture) {
-            guiPreviewBox.appendChild(h('img', { src: c.guiTexture.url, alt: '自定义界面背景预览' }));
-            guiPreviewInfo.textContent = '当前使用上传的界面背景：整张图片会缩放铺满 176×166 界面。' + (lay.compact ? lay.rows + ' 行网格仍使用紧凑槽位（' + compactSlotText(lay) + '），上传背景需按该尺寸对齐。' : '');
-          } else if (!Gen.isDefaultCrafterLayout(c)) {
+          if (!Gen.isDefaultCrafterLayout(c)) {
             var autoBytes = Gen.buildCrafterGuiPng(lay.cols, lay.rows, lay.gridX, lay.gridY, lay.resultX, lay.resultY);
             guiPreviewUrl = URL.createObjectURL(new Blob([autoBytes], { type: 'image/png' }));
             guiPreviewBox.appendChild(h('img', { src: guiPreviewUrl, alt: '自动生成的界面背景预览' }));
             guiPreviewInfo.textContent = '自动适配：按当前网格 / 产物槽 / 玩家背包生成 176×166 背景；' + compactTip + '修改网格大小或坐标会实时更新。';
           } else {
-            guiPreviewInfo.textContent = '默认 3×3 原版布局：留空使用原版工作台背景；调整网格大小或坐标后将自动生成匹配的 176×166 背景。';
+            guiPreviewInfo.textContent = '默认 3×3 原版布局：使用原版工作台背景；调整网格大小或坐标后将自动生成匹配的 176×166 背景。';
           }
         }
         function refreshNote() {
@@ -2606,9 +2622,7 @@
           var compact = lay.compact;
           var compactRange = compact ? (73 - lay.rows * step) : 0;
           var itemSize = step - 2;
-          var bgNote = c.guiTexture
-            ? '当前使用上传的自定义背景（整图铺满 176×166' + (compact ? '；' + lay.rows + ' 行仍使用紧凑槽位，上传背景需按 ' + step + 'px 槽距对齐' : '') + '）。'
-            : (Gen.isDefaultCrafterLayout(c) ? '当前使用原版工作台背景（与原版 3×3 布局完全对齐）。' : '当前将自动生成适配该网格/坐标的 176×166 背景' + (compact ? '（' + lay.rows + ' 行紧凑槽位：每格 ' + step + 'px、物品图标 ' + itemSize + '×' + itemSize + '、点击 / 悬停范围 ' + step + '×' + step + '）' : '') + '。');
+          var bgNote = Gen.isDefaultCrafterLayout(c) ? '当前使用原版工作台背景（与原版 3×3 布局完全对齐）。' : '当前将自动生成适配该网格/坐标的 176×166 背景' + (compact ? '（' + lay.rows + ' 行紧凑槽位：每格 ' + step + 'px、物品图标 ' + itemSize + '×' + itemSize + '、点击 / 悬停范围 ' + step + '×' + step + '）' : '') + '。';
           noteEl.textContent = 'ID：' + ns + ':' + c.id + '；网格 ' + dims.cols + '×' + dims.rows + '（' + (dims.cols * step) + '×' + (dims.rows * step) + ' 像素）位于 (' + lay.gridX + ',' + lay.gridY + ')' + (compact ? '，' + lay.rows + ' 行紧凑槽位每格 ' + step + 'px、Y 需为 15-' + compactRange : '') + '，产物槽位于 (' + lay.resultX + ',' + lay.resultY + ')。GUI 尺寸固定 176×166，玩家背包固定在 y=84 以下；' + bgNote;
           refreshGuiPreview();
         }
@@ -2624,12 +2638,10 @@
           numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })));
         box.appendChild(h('div', { style: 'margin-top:12px' },
           blockTexturePicker({
-            label: '方块材质', holder: c, faceKey: 'faceTextures', upload: c.texture,
+            label: '方块侧面贴图', holder: c, faceKey: 'faceTextures', upload: c.texture,
             onBaseChange: function (u) { c.texture = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           })));
-        box.appendChild(h('div', { style: 'margin-top:10px' },
-          texturePicker({ label: '界面背景（可选）', upload: c.guiTexture, optional: true, guiMode: true, hint: '可选 176×166 PNG（其他比例会拉伸铺满界面）；留空时自动适配：默认 3×3 使用原版背景，自定义网格/坐标自动生成匹配背景；4 行自动使用 14px、5 行使用 11px 紧凑槽位', onChange: function (u) { c.guiTexture = u; refreshNote(); schedulePreview(); } })));
         refreshNote();
         box.appendChild(noteEl);
         box.appendChild(guiPreviewRow);
@@ -2674,7 +2686,7 @@
           textField('触发物品 ID（可选）', rt, 'triggerItem', { list: 'dl-items', placeholder: '留空 = 空手右键', hint: '手持该物品右键核心方块才会触发' })));
         box.appendChild(h('div', { style: 'margin-top:12px' },
           blockTexturePicker({
-            label: '核心方块材质', holder: rt, faceKey: 'faceTextures', upload: rt.texture,
+            label: '核心方块侧面贴图', holder: rt, faceKey: 'faceTextures', upload: rt.texture,
             onBaseChange: function (u) { rt.texture = u; renderSpecial(); refreshStructure(); },
             onFaceChange: function () { refreshStructure(); }
           })));
@@ -3469,9 +3481,16 @@
     S.recipes = (restoreUploads(data.recipes) || []).map(function (x) { x._key = nk(); return x; });
     S.mobs = (restoreUploads(data.mobs) || []).map(function (x) { x._key = nk(); return x; });
     S.container = restoreUploads(data.container) || null;
+    if (S.container) { delete S.container.guiTexture; normalizeFaceTextures(S.container, 'faceTextures'); }
     S.redstone = restoreUploads(data.redstone) || null;
+    if (S.redstone) {
+      normalizeFaceTextures(S.redstone, 'faceTextures');
+      normalizeFaceTextures(S.redstone, 'faceTexturesPowered');
+    }
     S.crop = restoreUploads(data.crop) || null;
+    if (S.crop && S.crop.seedsTexture === undefined) S.crop.seedsTexture = null;
     S.altar = restoreUploads(data.altar) || null;
+    if (S.altar) normalizeFaceTextures(S.altar, 'faceTextures');
     S.crafters = (restoreUploads(data.crafters) || []).map(function (x) { x._key = nk(); return normalizeCrafter(x); });
     S.rituals = (restoreUploads(data.rituals) || []).map(function (x) { x._key = nk(); return normalizeRitual(x); });
     var mx = restoreUploads(data.mixins) || {};
@@ -4648,34 +4667,25 @@
     }
     return canvasToUpload(c, 'ruby_crop_stage' + stage + '.png');
   }
-  function demoGuiTexture() {
-    var c = document.createElement('canvas');
-    c.width = 176; c.height = 166;
-    var ctx = c.getContext('2d');
-    ctx.fillStyle = '#c6c6c6'; ctx.fillRect(0, 0, 176, 166);
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 176, 3); ctx.fillRect(0, 0, 3, 166);
-    ctx.fillStyle = '#555555'; ctx.fillRect(0, 163, 176, 3); ctx.fillRect(173, 0, 3, 166);
-    ctx.fillStyle = '#8b8b8b';
-    for (var r = 0; r < 3; r++) for (var col = 0; col < 3; col++) {
-      var x = 62 + col * 18, y = 17 + r * 18;
-      ctx.fillStyle = '#373737'; ctx.fillRect(x, y, 18, 18);
-      ctx.fillStyle = '#8b8b8b'; ctx.fillRect(x + 1, y + 1, 16, 16);
-      ctx.fillStyle = '#373737'; ctx.fillRect(x + 1, y + 1, 16, 1); ctx.fillRect(x + 1, y + 1, 1, 16);
-    }
-    // player inventory 3x9 + hotbar
-    for (var pr = 0; pr < 3; pr++) for (var pc = 0; pc < 9; pc++) {
-      var px = 8 + pc * 18, py = 84 + pr * 18;
-      ctx.fillStyle = '#373737'; ctx.fillRect(px, py, 18, 18);
-      ctx.fillStyle = '#8b8b8b'; ctx.fillRect(px + 1, py + 1, 16, 16);
-      ctx.fillStyle = '#373737'; ctx.fillRect(px + 1, py + 1, 16, 1); ctx.fillRect(px + 1, py + 1, 1, 16);
-    }
-    for (var hb = 0; hb < 9; hb++) {
-      var hx = 8 + hb * 18, hy = 142;
-      ctx.fillStyle = '#373737'; ctx.fillRect(hx, hy, 18, 18);
-      ctx.fillStyle = '#8b8b8b'; ctx.fillRect(hx + 1, hy + 1, 16, 16);
-      ctx.fillStyle = '#373737'; ctx.fillRect(hx + 1, hy + 1, 16, 1); ctx.fillRect(hx + 1, hy + 1, 1, 16);
-    }
-    return canvasToUpload(c, 'ruby_chest_gui.png');
+  function demoSeedsTexture() {
+    return pixelTexture([
+      '................',
+      '................',
+      '....rr..........',
+      '...rlrr....rr...',
+      '...rrrd...rlrr..',
+      '....dd....rrrd..',
+      '...........dd...',
+      '.....rr.........',
+      '....rlrr...rr...',
+      '....rrrd..rlrr..',
+      '.....dd...rrrd..',
+      '...........dd...',
+      '................',
+      '................',
+      '................',
+      '................'
+    ], { r: '#c22a3a', l: '#ffb3ba', d: '#7a1420' });
   }
 
   function loadDemo() {
@@ -4768,8 +4778,8 @@
       var tZombie = demoHumanoidTexture();
       var tCube = demoCubeTexture();
       var tCrop0 = demoCropTexture(0), tCrop1 = demoCropTexture(1), tCrop2 = demoCropTexture(2), tCrop3 = demoCropTexture(3);
+      var tSeeds = demoSeedsTexture();
       var tChest = demoBlockTexture('#8a5a2b', '#b07a3f', '#4f3014', '#f5c84b');
-      var tChestGui = demoGuiTexture();
 
       S.mod.id = 'rubymod'; S.mod.name = '红宝石模组'; S.mod.version = '1.0.0'; S.mod.package = 'com.example.rubymod';
       S.mod.authors = 'Mod Creator'; S.mod.description = '使用 Minecraft Mod Creator 生成的示例模组：红宝石装备、矿石、作物、容器、红石灯、祭坛与生物。'; S.mod.license = 'MIT'; S.mod.icon = tIcon;
@@ -4800,12 +4810,12 @@
         { _key: nk(), id: 'ruby_slime', name: '红宝石史莱姆', model: 'cube', behavior: 'hostile', texture: tCube, health: 16, damage: 3, speed: 0.3, followRange: 16, burnsInSunlight: false, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 1 }], xp: 5, spawnEgg: true, naturalSpawn: { enabled: true, weight: 10, minGroup: 1, maxGroup: 2 } },
         { _key: nk(), id: 'ruby_guard', name: '红宝石守卫', model: 'humanoid', behavior: 'neutral', texture: tZombie, health: 30, damage: 5, speed: 0.26, followRange: 24, burnsInSunlight: false, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 2 }], xp: 6, spawnEgg: true, naturalSpawn: { enabled: true, weight: 8, minGroup: 1, maxGroup: 2 }, aggro: { onHurt: true, onNearbyHurt: true, nearbyRadius: 8, equipmentTrigger: true, equipmentSlot: 'head', equipmentItem: 'minecraft:iron_helmet' } }
       ];
-      S.container = { id: 'ruby_chest', name: '红宝石储物箱', texture: tChest, guiTexture: tChestGui, hardness: 2.5, resistance: 2.5, sound: 'wood' };
+      S.container = { id: 'ruby_chest', name: '红宝石储物箱', texture: tChest, hardness: 2.5, resistance: 2.5, sound: 'wood' };
       S.redstone = { id: 'ruby_lamp', name: '红宝石灯', texture: tLampOff, texturePowered: tLampOn, hardness: 3, resistance: 3, sound: 'metal' };
-      S.crop = { id: 'ruby_crop', name: '红宝石作物', seedsId: 'ruby_seeds', seedsName: '红宝石种子', textures: [tCrop0, tCrop1, tCrop2, tCrop3], product: 'rubymod:ruby', hardness: 0, sound: 'crop' };
+      S.crop = { id: 'ruby_crop', name: '红宝石作物', seedsId: 'ruby_seeds', seedsName: '红宝石种子', seedsTexture: tSeeds, textures: [tCrop0, tCrop1, tCrop2, tCrop3], product: 'rubymod:ruby', hardness: 0, sound: 'crop' };
       S.altar = { id: 'ruby_altar', name: '红宝石祭坛', texture: tAltar, requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 0, particle: 'happy_villager', activationSound: 'amethyst_chime', hardness: 3.5, resistance: 3.5, sound: 'stone' };
       S.crafters = [
-        { _key: nk(), id: 'ruby_table', name: '红宝石合成台', texture: tChest, guiTexture: null, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' }
+        { _key: nk(), id: 'ruby_table', name: '红宝石合成台', texture: tChest, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' }
       ];
       S.rituals = [
         { _key: nk(), id: 'ruby_ritual', name: '红宝石召唤仪式', texture: tAltar, summon: 'minecraft:iron_golem', triggerItem: 'rubymod:ruby', consumeTrigger: true, consumeBlocks: false, layers: [{ dy: -2, rows: ['III'] }, { dy: -1, rows: [' I '] }], keys: [{ symbol: 'I', block: 'minecraft:iron_block' }], particle: 'happy_villager', activationSound: 'beacon_activate', hardness: 3.5, resistance: 3.5, sound: 'stone' }

@@ -436,7 +436,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
 }
 .face-title { color: var(--mc-text); }
 .face-count { color: var(--mc-gold); }
-.face-count.off, .face-dir, .face-name { color: var(--mc-dim); }
+.face-count.off, .face-dir, .face-name, .face-add-label { color: var(--mc-dim); }
 .face-cell {
   background: #1a1512;
   border: 2px solid var(--mc-line);
