@@ -52,11 +52,11 @@ function fullConfig() {
       { id: 'ruby_station_pick', type: 'station', station: 'ruby_workbench', pattern: ['RRR', ' S ', ' S '], key: { R: 'modgen:ruby', S: 'minecraft:stick' }, result: { id: 'modgen:ruby_pickaxe', count: 1 } },
     ],
     crafters: [
-      { id: 'ruby_table', name: 'Ruby Table', texture: png(), guiTexture: png(), cols: 4, rows: 2, gridX: 30, gridY: 17, resultX: 132, resultY: 20, hardness: 3.2, resistance: 3.5, sound: 'wood' },
+      { id: 'ruby_table', name: 'Ruby Table', texture: png(), faceTextures: { top: png(), bottom: png(), north: png(), south: png(), east: png(), west: png() }, guiTexture: png(), cols: 4, rows: 2, gridX: 30, gridY: 17, resultX: 132, resultY: 20, hardness: 3.2, resistance: 3.5, sound: 'wood' },
       { id: 'ruby_workbench', name: 'Ruby Workbench', texture: png() },
     ],
     rituals: [
-      { id: 'golem_shrine', name: 'Golem Shrine', texture: png(), summon: 'minecraft:iron_golem', triggerItem: '', consumeTrigger: false, consumeBlocks: false, layers: [{ dy: 0, rows: ['SSS', 'S S', 'SSS'] }, { dy: 1, rows: [' P '] }], key: { S: 'minecraft:iron_block', P: 'minecraft:carved_pumpkin' }, particle: 'happy_villager', activationSound: 'beacon_activate', hardness: 4, resistance: 6, sound: 'metal' },
+      { id: 'golem_shrine', name: 'Golem Shrine', texture: png(), faceTextures: { top: png(), north: png() }, summon: 'minecraft:iron_golem', triggerItem: '', consumeTrigger: false, consumeBlocks: false, layers: [{ dy: 0, rows: ['SSS', 'S S', 'SSS'] }, { dy: 1, rows: [' P '] }], key: { S: 'minecraft:iron_block', P: 'minecraft:carved_pumpkin' }, particle: 'happy_villager', activationSound: 'beacon_activate', hardness: 4, resistance: 6, sound: 'metal' },
       { id: 'wither_altar', name: 'Wither Altar', texture: png(), summon: 'minecraft:wither', triggerItem: 'minecraft:wither_skeleton_skull', consumeTrigger: true, consumeBlocks: true, layers: [{ dy: 0, rows: ['S.S', '...', 'S.S'] }, { dy: 1, rows: ['.#.'] }], key: { S: 'minecraft:soul_sand' }, particle: 'witch', activationSound: 'beacon_deactivate' },
     ],
     mobs: [
@@ -68,10 +68,10 @@ function fullConfig() {
       { id: 'ruby_boar', name: 'Ruby Boar', model: 'humanoid', behavior: 'neutral', texture: png(), health: 20, damage: 3, speed: 0.26, followRange: 16, drops: [{ item: 'modgen:ruby', min: 1, max: 2 }], xp: 4, spawnEgg: true, naturalSpawn: { enabled: true, weight: 6, minGroup: 1, maxGroup: 2 }, aggro: { onHurt: true, onNearbyHurt: true, nearbyRadius: 12, equipmentTrigger: true, equipmentSlot: 'head', equipmentItem: 'minecraft:iron_helmet' } },
       { id: 'ruby_cube_guard', name: 'Ruby Cube Guard', model: 'cube', behavior: 'neutral', texture: png(), health: 14, damage: 2, speed: 0.24, size: 2, drops: [], xp: 3, spawnEgg: true, naturalSpawn: { enabled: false, weight: 5, minGroup: 1, maxGroup: 1 }, aggro: { onHurt: true, onNearbyHurt: false, nearbyRadius: 8, equipmentTrigger: true, equipmentSlot: 'mainhand', equipmentItem: '' } },
     ],
-    container: { id: 'ruby_chest', name: 'Ruby Chest', texture: png(), guiTexture: png(), hardness: 2.5, resistance: 2.5, sound: 'wood' },
-    redstone: { id: 'ruby_lamp', name: 'Ruby Lamp', texture: png(), texturePowered: png(), hardness: 3, resistance: 3, sound: 'metal' },
+    container: { id: 'ruby_chest', name: 'Ruby Chest', texture: png(), faceTextures: { top: png(), north: png() }, guiTexture: png(), hardness: 2.5, resistance: 2.5, sound: 'wood' },
+    redstone: { id: 'ruby_lamp', name: 'Ruby Lamp', texture: png(), faceTextures: { top: png() }, texturePowered: png(), faceTexturesPowered: { north: png(), south: png() }, hardness: 3, resistance: 3, sound: 'metal' },
     crop: { id: 'ruby_crop', name: 'Ruby Crop', seedsId: 'ruby_seeds', seedsName: 'Ruby Seeds', textures: [png(), png(), png(), png()], product: 'modgen:ruby', hardness: 0, sound: 'crop' },
-    altar: { id: 'ruby_altar', name: 'Ruby Altar', texture: png(), hardness: 3.5, resistance: 3.5, sound: 'stone', requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 1, particle: 'happy_villager', activationSound: 'amethyst_chime' },
+    altar: { id: 'ruby_altar', name: 'Ruby Altar', texture: png(), faceTextures: { top: png(), east: png() }, hardness: 3.5, resistance: 3.5, sound: 'stone', requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 1, particle: 'happy_villager', activationSound: 'amethyst_chime' },
     mixins: {
       blockBreakSpeed: { enabled: true, multiplier: 2.5, blocks: ['minecraft:stone', 'minecraft:deepslate'] },
       itemMaxStack: { enabled: true, items: [{ item: 'minecraft:ender_pearl', max: 64 }, { item: 'minecraft:egg', max: 64 }] },

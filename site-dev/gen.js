@@ -27,6 +27,9 @@
   var ALTAR_PARTICLES = { happy_villager: 'HAPPY_VILLAGER', end_rod: 'END_ROD', totem: 'TOTEM_OF_UNDYING', totem_of_undying: 'TOTEM_OF_UNDYING', enchant: 'ENCHANT', crit: 'CRIT', witch: 'WITCH', item_slime: 'ITEM_SLIME' };
   var SPAWN_CATEGORIES = { hostile: 'MONSTER', passive: 'CREATURE', neutral: 'CREATURE' };
   var EQUIP_SLOTS = { head: 'HEAD', chest: 'CHEST', legs: 'LEGS', feet: 'FEET', mainhand: 'MAINHAND' };
+  var BLOCK_FACE_KEYS = ['top', 'bottom', 'north', 'south', 'east', 'west'];
+  var BLOCK_FACE_MODEL_KEYS = { top: 'up', bottom: 'down', north: 'north', south: 'south', east: 'east', west: 'west' };
+  var BLOCK_FACE_LABELS = { top: '顶面', bottom: '底面', north: '北面', south: '南面', east: '东面', west: '西面' };
 
   var JAVA_KEYWORDS = ('abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null var record yield sealed permits').split(' ').reduce(function (o, k) { o[k] = true; return o; }, {});
 
@@ -88,6 +91,22 @@
   }
 
   // ---------------------------------------------------------------- validation
+  function validateFaceTextures(errors, faceTextures, label) {
+    if (faceTextures === undefined || faceTextures === null) return;
+    if (typeof faceTextures !== 'object' || Array.isArray(faceTextures)) {
+      errors.push(label + '分面材质格式无效');
+      return;
+    }
+    Object.keys(faceTextures).forEach(function (key) {
+      if (BLOCK_FACE_KEYS.indexOf(key) < 0) {
+        errors.push(label + '包含未知分面 "' + key + '"');
+        return;
+      }
+      var value = faceTextures[key];
+      if (value !== null && value !== undefined && !hasBytes(value)) errors.push(label + '的' + BLOCK_FACE_LABELS[key] + '材质必须为 PNG');
+    });
+  }
+
   function validateConfig(config) {
     var errors = [];
     if (!config || typeof config !== 'object') return ['配置无效'];
@@ -157,6 +176,7 @@
       claimItemId(c.id, label + '（方块物品）');
       if (!c.name || !String(c.name).trim()) errors.push(label + ' 缺少显示名称');
       if (!hasBytes(c.texture)) errors.push(label + ' 需要上传方块材质 PNG');
+      validateFaceTextures(errors, c.faceTextures, label);
       if (c.guiTexture && !hasBytes(c.guiTexture)) errors.push(label + ' GUI 材质必须为 PNG');
       var cols = strictInt(c.cols, 3);
       var rows = strictInt(c.rows, 3);
@@ -194,6 +214,7 @@
       claimItemId(rt.id, label + '（方块物品）');
       if (!rt.name || !String(rt.name).trim()) errors.push(label + ' 缺少显示名称');
       if (!hasBytes(rt.texture)) errors.push(label + ' 需要上传核心方块材质 PNG');
+      validateFaceTextures(errors, rt.faceTextures, label);
       if (!isMcId(rt.summon)) errors.push(label + ' 召唤实体 ID 无效');
       if (rt.triggerItem && !isMcId(rt.triggerItem)) errors.push(label + ' 触发物品 ID 无效');
       if (!ALTAR_PARTICLES[rt.particle]) errors.push(label + ' 激活粒子无效');
@@ -304,6 +325,7 @@
       claimItemId(container.id, '容器方块（方块物品）');
       if (!container.name) errors.push('容器方块缺少显示名称');
       if (!hasBytes(container.texture)) errors.push('容器方块需要上传方块材质 PNG');
+      validateFaceTextures(errors, container.faceTextures, '容器方块');
       if (container.guiTexture && !hasBytes(container.guiTexture)) errors.push('容器 GUI 材质必须为 PNG');
     }
     if (redstone) {
@@ -311,6 +333,8 @@
       claimItemId(redstone.id, '红石方块（方块物品）');
       if (!redstone.name) errors.push('红石方块缺少显示名称');
       if (!hasBytes(redstone.texture) || !hasBytes(redstone.texturePowered)) errors.push('红石方块需要上传未激活与激活两张 PNG 材质');
+      validateFaceTextures(errors, redstone.faceTextures, '红石方块（未充能）');
+      validateFaceTextures(errors, redstone.faceTexturesPowered, '红石方块（充能）');
     }
     if (crop) {
       claimBlockId(crop.id, '作物方块');
@@ -328,6 +352,7 @@
       claimItemId(altar.id, '祭坛方块（方块物品）');
       if (!altar.name) errors.push('祭坛方块缺少显示名称');
       if (!hasBytes(altar.texture)) errors.push('祭坛方块需要上传方块材质 PNG');
+      validateFaceTextures(errors, altar.faceTextures, '祭坛方块');
       if (!isMcId(altar.requiredBlock)) errors.push('祭坛所需方块 ID 无效');
       if (!MOB_EFFECTS[altar.effect]) errors.push('祭坛药水效果无效');
       if (!ALTAR_SOUNDS[altar.activationSound]) errors.push('祭坛音效无效');
@@ -678,6 +703,30 @@
     function add(path, content) { files[path] = content; }
     function addJson(path, obj) { files[path] = jsonStr(obj); }
     function addBytes(path, b) { if (b) files[path] = toBytes(b); }
+    // Cube-rendered special blocks: base texture plus optional per-face overrides (missing faces fall back to base).
+    function writeCubeBlockModel(modelName, baseTexture, faceTextures) {
+      var texBase = 'src/main/resources/assets/' + ns + '/textures/block/';
+      addBytes(texBase + modelName + '.png', baseTexture);
+      var faceHas = {}, anyOverride = false;
+      BLOCK_FACE_KEYS.forEach(function (f) {
+        var fb = faceTextures && faceTextures[f];
+        if (hasBytes(fb)) {
+          addBytes(texBase + modelName + '_' + f + '.png', fb);
+          faceHas[f] = true;
+          anyOverride = true;
+        }
+      });
+      var modelPath = 'src/main/resources/assets/' + ns + '/models/block/' + modelName + '.json';
+      if (!anyOverride) {
+        addJson(modelPath, { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + modelName } });
+        return;
+      }
+      var textures = { particle: ns + ':block/' + modelName };
+      BLOCK_FACE_KEYS.forEach(function (f) {
+        textures[BLOCK_FACE_MODEL_KEYS[f]] = ns + ':block/' + modelName + (faceHas[f] ? '_' + f : '');
+      });
+      addJson(modelPath, { parent: 'minecraft:block/cube', textures: textures });
+    }
 
     // ---------------- project files
     add('settings.gradle',
@@ -1180,9 +1229,8 @@
       var cfid = field(container.id);
       blockFields.push('    public static Block ' + cfid + ';');
       blockFields.push('    public static BlockItem ' + cfid + '_ITEM;');
-      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + container.id + '.png', container.texture);
+      writeCubeBlockModel(container.id, container.texture, container.faceTextures);
       addJson('src/main/resources/assets/' + ns + '/blockstates/' + container.id + '.json', { variants: { '': { model: ns + ':block/' + container.id } } });
-      addJson('src/main/resources/assets/' + ns + '/models/block/' + container.id + '.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + container.id } });
       addJson('src/main/resources/assets/' + ns + '/items/' + container.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + container.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + container.id + '.json', {
         type: 'minecraft:block',
@@ -1202,16 +1250,14 @@
       var rfid = field(redstone.id);
       blockFields.push('    public static Block ' + rfid + ';');
       blockFields.push('    public static BlockItem ' + rfid + '_ITEM;');
-      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + redstone.id + '.png', redstone.texture);
-      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + redstone.id + '_powered.png', redstone.texturePowered);
+      writeCubeBlockModel(redstone.id, redstone.texture, redstone.faceTextures);
+      writeCubeBlockModel(redstone.id + '_powered', redstone.texturePowered, redstone.faceTexturesPowered);
       addJson('src/main/resources/assets/' + ns + '/blockstates/' + redstone.id + '.json', {
         variants: {
           'powered=false': { model: ns + ':block/' + redstone.id },
           'powered=true': { model: ns + ':block/' + redstone.id + '_powered' }
         }
       });
-      addJson('src/main/resources/assets/' + ns + '/models/block/' + redstone.id + '.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + redstone.id } });
-      addJson('src/main/resources/assets/' + ns + '/models/block/' + redstone.id + '_powered.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + redstone.id + '_powered' } });
       addJson('src/main/resources/assets/' + ns + '/items/' + redstone.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + redstone.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + redstone.id + '.json', {
         type: 'minecraft:block',
@@ -1258,9 +1304,8 @@
       var afid = field(altar.id);
       blockFields.push('    public static Block ' + afid + ';');
       blockFields.push('    public static BlockItem ' + afid + '_ITEM;');
-      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + altar.id + '.png', altar.texture);
+      writeCubeBlockModel(altar.id, altar.texture, altar.faceTextures);
       addJson('src/main/resources/assets/' + ns + '/blockstates/' + altar.id + '.json', { variants: { '': { model: ns + ':block/' + altar.id } } });
-      addJson('src/main/resources/assets/' + ns + '/models/block/' + altar.id + '.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + altar.id } });
       addJson('src/main/resources/assets/' + ns + '/items/' + altar.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + altar.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + altar.id + '.json', {
         type: 'minecraft:block',
@@ -1279,7 +1324,6 @@
       var cpcl = pascal(c.id);
       blockFields.push('    public static Block ' + cfid2 + ';');
       blockFields.push('    public static BlockItem ' + cfid2 + '_ITEM;');
-      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + c.id + '.png', c.texture);
       var clayout = crafterLayout(c);
       if (hasBytes(c.guiTexture)) {
         addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + c.id + '.png', c.guiTexture);
@@ -1287,8 +1331,8 @@
         addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + c.id + '.png',
           buildCrafterGuiPng(clayout.cols, clayout.rows, clayout.gridX, clayout.gridY, clayout.resultX, clayout.resultY));
       }
+      writeCubeBlockModel(c.id, c.texture, c.faceTextures);
       addJson('src/main/resources/assets/' + ns + '/blockstates/' + c.id + '.json', { variants: { '': { model: ns + ':block/' + c.id } } });
-      addJson('src/main/resources/assets/' + ns + '/models/block/' + c.id + '.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + c.id } });
       addJson('src/main/resources/assets/' + ns + '/items/' + c.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + c.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + c.id + '.json', {
         type: 'minecraft:block',
@@ -1310,9 +1354,8 @@
       var rpcl = pascal(rt.id);
       blockFields.push('    public static Block ' + rfid2 + ';');
       blockFields.push('    public static BlockItem ' + rfid2 + '_ITEM;');
-      addBytes('src/main/resources/assets/' + ns + '/textures/block/' + rt.id + '.png', rt.texture);
+      writeCubeBlockModel(rt.id, rt.texture, rt.faceTextures);
       addJson('src/main/resources/assets/' + ns + '/blockstates/' + rt.id + '.json', { variants: { '': { model: ns + ':block/' + rt.id } } });
-      addJson('src/main/resources/assets/' + ns + '/models/block/' + rt.id + '.json', { parent: 'minecraft:block/cube_all', textures: { all: ns + ':block/' + rt.id } });
       addJson('src/main/resources/assets/' + ns + '/items/' + rt.id + '.json', { model: { type: 'minecraft:model', model: ns + ':block/' + rt.id } });
       addJson('src/main/resources/data/' + ns + '/loot_table/blocks/' + rt.id + '.json', {
         type: 'minecraft:block',

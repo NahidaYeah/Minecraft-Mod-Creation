@@ -101,8 +101,9 @@
 
 储物容器、红石方块、作物、多方块祭坛各可启用一个；自定义合成台与生物召唤仪式可添加多个：
 
+- **分面贴图（储物容器 / 红石方块 / 多方块祭坛 / 自定义合成台 / 召唤仪式核心）**：立方体特殊方块除必填的“统一材质”外，还可以为顶面 / 底面 / 北面 / 南面 / 西面 / 东面分别上传 PNG 覆盖贴图。未单独设置的面自动沿用统一材质；统一材质同时继续作为物品栏图标、卡片图标与破坏粒子（`particle`）。红石方块的未充能材质与充能（点亮）材质各自拥有独立的 6 面覆盖。贴图按世界方向固定映射（不随玩家朝向旋转）。存在任一覆盖时，方块模型使用 `minecraft:block/cube` 并显式写出 `particle` 与 `up / down / north / south / east / west` 六面贴图，覆盖贴图输出为 `textures/block/<id>_<face>.png`；没有任何覆盖时保持原 `block/cube_all` 模型且不生成额外文件。自定义作物使用 4 个生长阶段的专属材质，不适用分面贴图。分面贴图随工程一起保存并在刷新后恢复；旧工程（不含分面数据）打开后按 6 面统一处理。
 - **储物容器**：9 格存储方块，右键打开 GUI（基于 Fabric `ExtendedMenuProvider`）；可额外上传 GUI 背景（建议 176×166；整图缩放铺满 176×166 界面，其他比例会拉伸），留空使用原版发射器界面背景；破坏时内容物自动掉落（依赖原版 `BlockEntity.preRemoveSideEffects` → `Containers.dropContents` 行为）。不包含漏斗、比较器、命名或升级。
-- **红石驱动方块**：根据红石信号切换 powered 状态并显示未激活/激活两张材质。不包含按钮、门或活塞功能。
+- **红石驱动方块**：根据红石信号切换 powered 状态并显示未激活/激活两张材质（两张材质均可各自设置分面贴图）。不包含按钮、门或活塞功能。
 - **作物**：自动生成种子物品；4 个生长阶段的 PNG 材质；种植于耕地并生长；成熟收获掉落产物与种子。不包含特殊生长条件。
 - **多方块祭坛**：3×3 结构核心，校验周围 8 格是否为指定方块（原版或本模组方块均可）；右键成功时播放粒子与音效，并给予玩家短时药水效果。不支持更大结构、可旋转或持久化机器。
 - **自定义合成台（合成类功能方块）**：一种带独立 GUI 的功能方块，可添加多个；每个可设置方块 ID / 名称、方块材质、可选 176×166 GUI 背景、配方网格列数（1–6）与行数（1–5）、网格起点 X/Y、产物槽 X/Y、硬度 / 抗爆 / 放置音效。会自动生成方块、方块实体、容器菜单与客户端界面，支持滑窗匹配专属配方、快速移动（Shift 点击结果槽可连续制作）、关闭界面时物品退回玩家背包。添加后会自动出现在配方页的“配方类型”下拉框、方块候选列表与物品 ID 候选中。GUI 尺寸固定 176×166，玩家背包固定在 y=84 以下（校验会拦截越界或产物槽与网格重叠）。
@@ -132,7 +133,7 @@
 - 每次修改后自动校验配置并在本地重新生成工程；顶部状态条与错误栏会列出所有问题，存在问题时禁用导出。
 - 预览面板包含工程统计、可搜索的文件树，以及文本 / PNG（显示尺寸与大小）/ JAR 文件预览；文件树中可直接看到 `build-jar.bat`、`build-jar.command`、`build-jar.sh`、`gradlew`、`gradlew.bat`、`gradle/wrapper/`、`README.md` 与 `.gitignore`。
 - “10 生成与导出”分页只保留一个主导出按钮与完整步骤说明；同一页面下顶栏和右侧预览中重复的导出按钮、导出说明会自动隐藏。
-- 校验内容覆盖：ID 格式与全局唯一性（物品、方块、方块物品、合成台、仪式核心、种子、刷怪蛋等共享命名空间）、Java 关键字、必填贴图、配方图案与重复 ID、自定义合成台 GUI 尺寸 / 坐标边界与重叠、仪式层数 / 图案符号映射、中立生物仇恨条件、Mixin 目标、自定义模型 JSON 等。
+- 校验内容覆盖：ID 格式与全局唯一性（物品、方块、方块物品、合成台、仪式核心、种子、刷怪蛋等共享命名空间）、Java 关键字、必填贴图、特殊方块分面贴图的键名（仅 `top / bottom / north / south / east / west`）与 PNG 类型、配方图案与重复 ID、自定义合成台 GUI 尺寸 / 坐标边界与重叠、仪式层数 / 图案符号映射、中立生物仇恨条件、Mixin 目标、自定义模型 JSON 等。
 - 导出为 `<模组ID>-<版本>-fabric-26.4-project.zip`，使用存储方式打包，写入 CRC32、UTF-8 文件名，并保留 `gradlew`、`build-jar.sh`、`build-jar.command` 的可执行权限；解压后即可用内置一键脚本构建出可安装的 JAR。
 
 ### 空状态与交互优化
@@ -216,7 +217,7 @@ gradlew.bat build
 node site-dev/build.mjs index.html
 ```
 
-脚本会把 `style.css`、`pixel-theme.css`（像素主题，内嵌原版方块贴图）、`gen.js`、`vanilla-data.js`、`vanilla-recipes.js`、`app.js` 以及 Gradle Wrapper 文件内联为单个 `index.html`，并把原版图标图集复制为带内容哈希的 `assets/vanilla-atlas.<hash>.webp`（当前 `index.html` 约 755 KB，gzip 约 200 KB；图集约 0.43 MB 无损 WebP，并会自动清理旧哈希的图集文件）。页面首屏渲染完成后才异步加载图集：加载前图标位置先显示深色占位块，加载完成后通过 CSS 变量统一替换为雪碧图；即使图集加载失败，其余界面与导出功能仍可正常使用。打开页面需保留 `index.html` 同级的 `assets/` 目录，离线双击打开同样可用。
+脚本会把 `style.css`、`pixel-theme.css`（像素主题，内嵌原版方块贴图）、`gen.js`、`vanilla-data.js`、`vanilla-recipes.js`、`app.js` 以及 Gradle Wrapper 文件内联为单个 `index.html`，并把原版图标图集复制为带内容哈希的 `assets/vanilla-atlas.<hash>.webp`（当前 `index.html` 约 766 KB，gzip 约 204 KB；图集约 0.43 MB 无损 WebP，并会自动清理旧哈希的图集文件）。页面首屏渲染完成后才异步加载图集：加载前图标位置先显示深色占位块，加载完成后通过 CSS 变量统一替换为雪碧图；即使图集加载失败，其余界面与导出功能仍可正常使用。打开页面需保留 `index.html` 同级的 `assets/` 目录，离线双击打开同样可用。
 
 如需更新原版配方物品列表（需要 Minecraft 26.4 服务端 jar）：
 
@@ -257,12 +258,13 @@ const files = ModGen.generateProject(config, wrapper); // { '相对路径': 字�
 - **4–5 行紧凑网格与交互范围适配验证**：`test-node.js` 提供 `compact`（4×4）与 `compact5`（5×5、含 5 行配方图案）子集，生成 `tools/gen264_compact` / `tools/gen264_compact5` 并执行 `gradlew build --offline`（以及全功能、仅合成台、配方叠加容器子集）均得到 `BUILD SUCCESSFUL`。Node 校验覆盖 4 行 Y 15–17、5 行 Y 15–18、Y=14/19 与宽度超限 / 产物槽重叠拦截，1–3 行保持原行为；4 行自动背景与旧版字节一致，4×4/5×5 背景经 Python PIL 核对为 176×166 索引色 PNG：4×4 网格外框 x=29..84、y=16..71（每格 14×14、内格 12×12），5×5 网格外框 x=29..83、y=16..70（每格 11×11、内格 9×9），产物大槽 x=119..144、y=30..55，箭头与 y=84 起玩家背包无重叠；生成工程的 Menu 分别写入 GRID_STEP=14 / 11，Screen 写入 COMPACT_SLOT_SIZE=14 / 11、COMPACT_ITEM_SIZE=12 / 9 与 COMPACT_ITEM_SCALE=0.75F / 0.5625F。通过 `javap` 确认 `AbstractContainerScreen.getHoveredSlot()` 与点击处理基于 `SlotWidget.isMouseOver` 的控件边界，因此 `CompactSlotWidget` 的槽位尺寸会同步缩小悬停 / 点击 / 拖放命中范围；同时确认 `AbstractContainerScreen.updateQuickCrafting()` 通过 `SlotWidget.overrideItemToRender(ItemStack, String)`（非 final 公开方法）下发拖拽分堆的临时物品与数量，`CompactSlotWidget` 已重写该方法并缓存参数（原版字段为 private），据此绘制覆盖高亮、临时物品与数量文本；重新生成 `gen264_compact` / `gen264_compact5` 并执行 `gradlew build --offline` 均 `BUILD SUCCESSFUL`。浏览器中实测新增合成台并把网格改为 5×5 后，实时说明、预览图 canvas 采样（网格 / 产物槽 / 箭头像素）、Y=14 与 19 拦截、Y=18 通过、切回 4 行与 3×3 回归、以及配方页自定义合成台编辑网格自动同步为 5×5（25 格）均正常；人工查看 `previews/crafter-4x4-compact-x3.png` 与 `previews/crafter-5x5-compact-x3.png` 确认对齐；尚未在真实游戏客户端内打开界面截图验证。
 - **原版图标图集拆分与异步加载验证**：图集从 `vanilla-data.js` 拆出为 1536×1152 无损 WebP（`site-dev/vanilla-atlas.webp`，407,146 字节，由原 989,784 字节 PNG 解码后重编码；逐像素对比可见像素差异为 0，仅全透明像素的 RGB 被归一化为 0），`vanilla-data.js` 仅保留 `cell / cols / rows / items` 元数据（63,218 字节）；构建时按图集内容 SHA-256 前 12 位生成 `assets/vanilla-atlas.<hash>.webp` 并注入 `window.VANILLA_ATLAS_URL`。拆分后（像素主题合并前）构建产物 `index.html` 约 0.7 MB（gzip 约 193 KB，拆分前约 2.0 MB / gzip 约 1.19 MB），图集约 0.4 MB。浏览器实测：HTTP 页面首屏后仅额外请求一次图集图片（200），`html.vanilla-atlas-ready` 置位、`--vanilla-atlas` 变量生效、`.vanilla-icon` 背景图切换为图集且背景色变为透明、控制台无错误或警告；在配方页搜索中文“钻石”并选中后，合成格图标正确显示对应雪碧图；`file://` 双击打开同样加载成功；隐藏标签页下（`visibilityState === 'hidden'`，不触发 `requestAnimationFrame`）通过 `setTimeout` + `visibilitychange` 回退逻辑仍会开始加载；移除 `assets/` 时进入 `vanilla-atlas-failed` 状态，图标仅显示深色占位块，页面其余功能不受影响（控制台仅有一条预期的资源 404）。可见标签页的 rAF 延迟路径与拆分后的界面视觉效果尚未人工截图复核，但图集像素与拆分前一致。
 - **原版图标图集重绘与贴图核查验证**：重写 `tools/iconbuild/build_vanilla.py` 的图标渲染流程，按 Minecraft 26.4 客户端 jar 中模型 JSON 的 `elements`、`rotation`、`rescale`、逐面 `faces` / `uv` / `rotation`、`display.gui` 变换、父子模型与贴图继承、光照与半透明 / 镂空规则通用烘焙 840 个方块 / 物品模型，并支持 17 个 `composite` 模型（16 色床与稻草床）以及盾牌、潜影盒、箱子、头颅等特殊图标；修复盾牌图案裁切范围使盾牌图标完整显示，并修复 `heavy_core` 的无 `#` 前缀贴图引用解析。逐类生成接触表人工核查全部 3D 模型图标：熔炉、工作台等 21 个方向性方块的六面贴图与朝向正确（左右面不再相同），台阶 / 楼梯 / 墙 / 栅栏 / 门 / 活板门 / 压力板 / 按钮 / 告示牌 / 书架、玻璃与染色玻璃、植物与作物、红石元件、容器与功能方块、床等均正确，全部 1685 个图标无空图标；重建后 `site-dev/vanilla-atlas.webp` 为 1536×1152 无损 WebP（450,466 字节，构建文件名哈希 `1157dccb003b`），`site-dev/vanilla-data.js` 保持 63,218 字节；无头 Chromium 实测配方页“物品 ID 查询”搜索“熔炉”仅命中 1 条（`minecraft:furnace` / 熔炉）且图标显示为正面与侧面不同的正确 3D 熔炉，新图集正常加载、控制台无错误或警告。
+- **特殊方块分面贴图验证**：储物容器、红石方块、多方块祭坛、自定义合成台与召唤仪式核心的材质设置区新增“分面贴图”面板：顶部显示 `已单独设置 N/6 面`（无覆盖时为 `未单独设置（6 面统一）`），六个分面格可分别上传 / 更换 / 移除 PNG，未设置的面标注“沿用统一材质”；红石方块的未充能与充能材质各有一套独立分面面板。Node 生成器验证：无覆盖时保持 `minecraft:block/cube_all` 且仅输出 `<id>.png`；部分或全部覆盖时模型改为 `minecraft:block/cube`，`particle` 指向统一材质，`up / down / north / south / east / west` 中未覆盖的面回退到统一材质，覆盖面输出 `<id>_<face>.png` 并引用 `ns:block/<id>_<face>`；红石未充能 / 充能模型（`<id>.json` 与 `<id>_powered.json`）互不影响；全 6 面覆盖、空值分面与未知分面键 / 非 PNG 值 / 缺少统一材质的校验报错均符合预期。无头 Chromium 实测：在容器上上传顶面 / 东面并移除顶面、再上传北面，计数与名称正确更新且移除后恢复“沿用统一材质”；红石两套面板分别上传互不串扰；祭坛 / 合成台 / 仪式各自上传单面后配置仍有效；预览文件树与模型 JSON 实时出现对应 `_<face>.png` 与 `cube` 模型；等待自动保存后刷新，五类特殊方块的覆盖贴图名称与尺寸全部恢复；从本地记录中移除 `faceTextures` / `faceTexturesPowered`（模拟旧工程）后刷新，所有面板恢复 6 面统一、模型回退为 `cube_all` 且不生成分面贴图，配置保持有效；1440×1100 桌面与 390×844 窄屏截图确认分面面板无溢出。使用包含 15 张分面贴图的全功能工程 `tools/gen264`（215 个文件）执行 `gradlew build --offline` 得到 `BUILD SUCCESSFUL`，构建出的 JAR 内确认包含 15 张 `_<face>.png` 与带 `particle` 的 `cube` 模型。尚未在真实游戏客户端内验证六面贴图的游戏内朝向与破坏粒子表现。
 - **像素 UI 主题与交互优化验证**：像素主题先以独立 demo 验证，经确认后并入正式构建。`site-dev/pixel-theme.css`（约 49 KB，内嵌 8 张 16×16 原版方块贴图 data URI）由 `build.mjs` 内联在基础样式之后，构建产物 `index.html` 约 748 KB（gzip 约 199 KB），`theme-color` 为 `#241d16`；同时修复了储物容器、作物种子与祭坛三处说明文字把 `<b>` 当纯文本输出、显示原始标签的问题。无头 Chromium 实测正式构建页面：`#pixel-theme` 生效、背景贴图 / 字体 / 像素按钮圆角正确、图集进入 `vanilla-atlas-ready`；1440×850 下侧栏 `max-height: 752px`、`scrollHeight 976 > clientHeight 752`、可滚动到底部（`scrollTop 224`）且无横向溢出；390×844 下侧栏恢复 `overflow-y: visible`、`max-height: none`，导航为横向滚动、页面宽度保持 390px；配方卡片显示含自定义合成台的 7 项“配方类型”下拉选项，点击产物格 / 合成格时编辑条在“产物 ID”（金色强调样式、“清空产物”）与“当前格 (1,1)”（“清空当前格”）之间正确切换；特殊方块页 `.note` 中不再出现原始 `<b>` 文本且加粗元素正常渲染。尚未在 Chromium 之外的浏览器中人工复核像素主题。
 
 尚未覆盖 / 需要注意：
 
 - 已知小限制：5 行槽位仅 11px、物品图标 9×9，堆叠数量使用 0.65 倍字体并会自动缩小以适配内格，视觉上比普通槽位更小，但不会被槽位边框裁切；4 行槽位为 14px、图标 12×12，数量字体为 0.75 倍。
-- 编译验证与页面交互验证不等同于游戏内运行测试。当前环境未启动 Minecraft 客户端或服务端，因此实体渲染、容器 GUI 渲染、作物生长、祭坛触发、Mixin 运行时注入等游戏内表现需要进入游戏进一步确认。
+- 编译验证与页面交互验证不等同于游戏内运行测试。当前环境未启动 Minecraft 客户端或服务端，因此实体渲染、容器 GUI 渲染、作物生长、祭坛触发、Mixin 运行时注入、特殊方块分面贴图的游戏内朝向与破坏粒子等游戏内表现需要进入游戏进一步确认。
 - 离线编译验证时，测试脚本将依赖替换为本机缓存的 Fabric Loader / Fabric API jar，并改用本地测试用 `settings.gradle`；仓库中生成器输出的工程模板仍使用标准的在线仓库与 Wrapper 配置。
 - 当前仅支持 Minecraft 26.4 + Fabric 工具链；其他版本选项仅作展示并锁定。
 - 功能范围为“中等及以下”：每个工程最多 1 个容器、1 个红石方块、1 个作物、1 个祭坛；自定义合成台与召唤仪式可添加多个，但每个合成台界面固定 176×166、玩家背包固定在 y=84 以下，召唤仪式为通用多层多方块检测（满足结构后直接召唤实体并播放粒子 / 音效），不包含原版凋零爆炸 / 进度或铁傀儡村庄声望等特殊逻辑。不提供实体模型上传、任意 Mixin 代码、驯服/繁殖/复杂 AI、漏斗/比较器、可旋转或持久化多方块机器等。
