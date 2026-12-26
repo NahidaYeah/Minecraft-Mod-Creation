@@ -12,10 +12,67 @@
   var GRADLE_VERSION = '9.9.4';
 
   var RARITIES = { common: null, uncommon: 'UNCOMMON', rare: 'RARE', epic: 'EPIC' };
-  var TOOL_MATERIALS = { wood: 'WOOD', stone: 'STONE', copper: 'COPPER', iron: 'IRON', diamond: 'DIAMOND', gold: 'GOLD', netherite: 'NETHERITE' };
   var ARMOR_MATERIALS = { leather: 'LEATHER', copper: 'COPPER', chainmail: 'CHAINMAIL', iron: 'IRON', gold: 'GOLD', diamond: 'DIAMOND', turtle_scute: 'TURTLE_SCUTE', netherite: 'NETHERITE', armadillo_scute: 'ARMADILLO_SCUTE' };
   var ARMOR_SLOTS = { helmet: 'HELMET', chestplate: 'CHESTPLATE', leggings: 'LEGGINGS', boots: 'BOOTS' };
-  var TOOL_KINDS = { sword: 'sword', pickaxe: 'pickaxe', axe: 'axe', shovel: 'shovel', hoe: 'hoe' };
+  var HARVEST_TIERS = {
+    wood: { tag: 'INCORRECT_FOR_WOODEN_TOOL', speed: 2.0, label: '木 wood' },
+    stone: { tag: 'INCORRECT_FOR_STONE_TOOL', speed: 4.0, label: '石 stone' },
+    iron: { tag: 'INCORRECT_FOR_IRON_TOOL', speed: 6.0, label: '铁 iron' },
+    diamond: { tag: 'INCORRECT_FOR_DIAMOND_TOOL', speed: 8.0, label: '钻石 diamond' },
+    netherite: { tag: 'INCORRECT_FOR_NETHERITE_TOOL', speed: 9.0, label: '下界合金 netherite' }
+  };
+  var TOOL_TYPE_DEFS = [
+    { id: 'sword', label: '剑 sword', short: '剑', exclusive: false },
+    { id: 'pickaxe', label: '镐 pickaxe', short: '镐', exclusive: false },
+    { id: 'axe', label: '斧 axe', short: '斧', exclusive: false },
+    { id: 'shovel', label: '锹 shovel', short: '锹', exclusive: false },
+    { id: 'hoe', label: '锄 hoe', short: '锄', exclusive: false },
+    { id: 'spear', label: '矛 spear', short: '矛', exclusive: true },
+    { id: 'shield', label: '盾牌 shield', short: '盾牌', exclusive: true },
+    { id: 'shears', label: '剪刀 shears', short: '剪刀', exclusive: true }
+  ];
+  var TOOL_TYPE_MAP = {};
+  TOOL_TYPE_DEFS.forEach(function (t) { TOOL_TYPE_MAP[t.id] = t; });
+  var TOOL_ENCH_GROUPS = [
+    { id: 'general', title: '通用', items: [
+      { id: 'unbreaking', label: '耐久', tag: 'enchantable/durability' },
+      { id: 'mending', label: '经验修补', tag: 'enchantable/durability' },
+      { id: 'vanishing_curse', label: '消失诅咒', tag: 'enchantable/vanishing' }
+    ] },
+    { id: 'melee', title: '近战', items: [
+      { id: 'sharpness', label: '锋利', tag: 'enchantable/sharp_weapon' },
+      { id: 'smite', label: '亡灵杀手', tag: 'enchantable/weapon' },
+      { id: 'bane_of_arthropods', label: '节肢杀手', tag: 'enchantable/weapon' },
+      { id: 'knockback', label: '击退', tag: 'enchantable/melee_weapon' },
+      { id: 'fire_aspect', label: '火焰附加', tag: 'enchantable/fire_aspect' },
+      { id: 'looting', label: '抢夺', tag: 'enchantable/melee_weapon' },
+      { id: 'sweeping_edge', label: '横扫之刃', tag: 'enchantable/sweeping' }
+    ] },
+    { id: 'mining', title: '挖掘', items: [
+      { id: 'efficiency', label: '效率', tag: 'enchantable/mining' },
+      { id: 'silk_touch', label: '精准采集', tag: 'enchantable/mining_loot' },
+      { id: 'fortune', label: '时运', tag: 'enchantable/mining_loot' }
+    ] },
+    { id: 'trident', title: '三叉戟投掷', items: [
+      { id: 'loyalty', label: '忠诚', tag: 'enchantable/trident' },
+      { id: 'impaling', label: '穿刺', tag: 'enchantable/trident' },
+      { id: 'riptide', label: '激流', tag: 'enchantable/trident' },
+      { id: 'channeling', label: '引雷', tag: 'enchantable/trident' }
+    ] },
+    { id: 'spear', title: '矛', items: [
+      { id: 'lunge', label: '突刺 lunge', tag: 'enchantable/lunge' }
+    ] }
+  ];
+  var TOOL_ENCH_MAP = {};
+  var TOOL_ENCH_IDS = [];
+  TOOL_ENCH_GROUPS.forEach(function (g) { g.items.forEach(function (e) { e.group = g.id; TOOL_ENCH_MAP[e.id] = e; TOOL_ENCH_IDS.push(e.id); }); });
+  var LEGACY_TOOL_DEFAULTS = { sword: [3.0, -2.4], pickaxe: [1.0, -2.8], axe: [5.0, -3.0], shovel: [1.5, -3.0], hoe: [-2.0, -3.0] };
+  var LEGACY_TOOL_MATERIALS = {
+    wood: { durability: 59, damage: 0.0 }, stone: { durability: 131, damage: 1.0 }, copper: { durability: 190, damage: 1.0 },
+    iron: { durability: 250, damage: 2.0 }, diamond: { durability: 1561, damage: 3.0 }, gold: { durability: 32, damage: 0.0 }, netherite: { durability: 2031, damage: 4.0 }
+  };
+  var SPEAR_PRESET = [1.05, 1.075, 0.5, 3.0, 10.0, 6.5, 5.1, 10.0, 4.6];
+  var EXTRA_TOOL_SPEED = 8.0;
   var MOB_EFFECTS = {
     speed: 'SPEED', strength: 'STRENGTH', regeneration: 'REGENERATION', resistance: 'RESISTANCE', fire_resistance: 'FIRE_RESISTANCE',
     night_vision: 'NIGHT_VISION', absorption: 'ABSORPTION', jump_boost: 'JUMP_BOOST', glowing: 'GLOWING', health_boost: 'HEALTH_BOOST',
@@ -91,6 +148,137 @@
     return '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t') + '"';
   }
 
+  // ---------------------------------------------------------------- tool / weapon helpers
+  function toolTypeIsExclusive(type) { return !!(TOOL_TYPE_MAP[type] && TOOL_TYPE_MAP[type].exclusive); }
+  function defaultToolProperty(type) {
+    switch (type) {
+      case 'sword': return { type: 'sword', sweep: true, tridentThrow: false };
+      case 'pickaxe': return { type: 'pickaxe', harvestTier: 'diamond' };
+      case 'axe': return { type: 'axe', disableShield: true };
+      case 'shovel': return { type: 'shovel', flattenGrass: true };
+      case 'hoe': return { type: 'hoe', tillSoil: true };
+      default: return { type: type };
+    }
+  }
+  function normalizeToolProperty(p) {
+    if (!p || typeof p !== 'object' || !TOOL_TYPE_MAP[p.type]) return null;
+    switch (p.type) {
+      case 'sword': return { type: 'sword', sweep: p.sweep === undefined ? true : !!p.sweep, tridentThrow: p.tridentThrow === undefined ? false : !!p.tridentThrow };
+      case 'pickaxe': return { type: 'pickaxe', harvestTier: HARVEST_TIERS[p.harvestTier] ? p.harvestTier : 'diamond' };
+      case 'axe': return { type: 'axe', disableShield: p.disableShield === undefined ? true : !!p.disableShield };
+      case 'shovel': return { type: 'shovel', flattenGrass: p.flattenGrass === undefined ? true : !!p.flattenGrass };
+      case 'hoe': return { type: 'hoe', tillSoil: p.tillSoil === undefined ? true : !!p.tillSoil };
+      default: return { type: p.type };
+    }
+  }
+  function toolPropByType(props, type) {
+    if (!Array.isArray(props)) return null;
+    for (var i = 0; i < props.length; i++) if (props[i] && props[i].type === type) return props[i];
+    return null;
+  }
+  function toolEnchantApplicable(id, props) {
+    var e = TOOL_ENCH_MAP[id];
+    if (!e || !Array.isArray(props)) return false;
+    var sword = toolPropByType(props, 'sword'), pickaxe = toolPropByType(props, 'pickaxe'), axe = toolPropByType(props, 'axe');
+    var shovel = toolPropByType(props, 'shovel'), hoe = toolPropByType(props, 'hoe'), spear = toolPropByType(props, 'spear'), shears = toolPropByType(props, 'shears');
+    if (e.group === 'general') return true;
+    if (e.group === 'trident') return !!(sword && sword.tridentThrow);
+    if (e.group === 'spear') return !!spear;
+    if (e.group === 'mining') {
+      if (id === 'efficiency' || id === 'silk_touch') return !!(pickaxe || axe || shovel || hoe || shears);
+      return !!(pickaxe || axe || shovel || hoe);
+    }
+    if (e.group === 'melee') {
+      if (id === 'sweeping_edge') return !!(sword && sword.sweep);
+      if (id === 'knockback' || id === 'fire_aspect' || id === 'looting') return !!(sword || spear);
+      return !!(sword || axe || spear);
+    }
+    return false;
+  }
+  function defaultToolEnchantments(props) {
+    return TOOL_ENCH_IDS.filter(function (id) { return toolEnchantApplicable(id, props); });
+  }
+  function toolEnchantDependencyOk(id, props) {
+    var e = TOOL_ENCH_MAP[id];
+    if (!e) return false;
+    if (e.group === 'trident') { var sw = toolPropByType(props, 'sword'); return !!(sw && sw.tridentThrow); }
+    if (id === 'sweeping_edge') { var sw2 = toolPropByType(props, 'sword'); return !!(sw2 && sw2.sweep); }
+    if (id === 'lunge') return !!toolPropByType(props, 'spear');
+    return true;
+  }
+  function normalizeToolItem(it) {
+    if (!it || it.kind !== 'tool') return it;
+    if (!Array.isArray(it.properties)) {
+      if (it.toolType || it.material) {
+        var oldType = LEGACY_TOOL_DEFAULTS[it.toolType] ? it.toolType : 'sword';
+        var mat = LEGACY_TOOL_MATERIALS[it.material] || LEGACY_TOOL_MATERIALS.iron;
+        var defs = LEGACY_TOOL_DEFAULTS[oldType];
+        var hasDur = it.durability !== undefined && it.durability !== null && it.durability !== '';
+        var hasDmg = it.attackDamage !== undefined && it.attackDamage !== null && it.attackDamage !== '';
+        var hasSpd = it.attackSpeed !== undefined && it.attackSpeed !== null && it.attackSpeed !== '';
+        var rawDmg = hasDmg ? Number(it.attackDamage) : NaN;
+        it.properties = [defaultToolProperty(oldType)];
+        if (!hasDur) it.durability = mat.durability;
+        it.attackDamage = isFinite(rawDmg) ? rawDmg + mat.damage : defs[0] + mat.damage;
+        if (!hasSpd) it.attackSpeed = defs[1];
+      } else {
+        it.properties = [defaultToolProperty('sword')];
+        if (it.durability === undefined || it.durability === null || it.durability === '') it.durability = 250;
+        if (it.attackDamage === undefined || it.attackDamage === null || it.attackDamage === '') it.attackDamage = 4;
+        if (it.attackSpeed === undefined || it.attackSpeed === null || it.attackSpeed === '') it.attackSpeed = -2.4;
+      }
+      if (it.unbreakable === undefined) it.unbreakable = false;
+    } else {
+      var out = [], seen = {};
+      it.properties.forEach(function (p) {
+        var np = normalizeToolProperty(p);
+        if (!np || seen[np.type]) return;
+        seen[np.type] = true;
+        out.push(np);
+      });
+      var ex = null;
+      for (var i = 0; i < out.length; i++) if (toolTypeIsExclusive(out[i].type)) { ex = out[i]; break; }
+      if (ex) out = [ex];
+      if (!out.length) out = [defaultToolProperty('sword')];
+      it.properties = out;
+      if (it.durability === undefined || it.durability === null || it.durability === '') it.durability = 250;
+      if (it.unbreakable === undefined) it.unbreakable = false;
+      if (it.attackDamage === undefined || it.attackDamage === null || it.attackDamage === '') it.attackDamage = 4;
+      if (it.attackSpeed === undefined || it.attackSpeed === null || it.attackSpeed === '') it.attackSpeed = -2.4;
+    }
+    it.unbreakable = !!it.unbreakable;
+    if (!Array.isArray(it.enchantments)) {
+      it.enchantments = defaultToolEnchantments(it.properties);
+    } else {
+      var es = [], seenE = {};
+      it.enchantments.forEach(function (id) {
+        if (typeof id !== 'string' || !TOOL_ENCH_MAP[id] || seenE[id]) return;
+        if (!toolEnchantDependencyOk(id, it.properties)) return;
+        seenE[id] = true; es.push(id);
+      });
+      it.enchantments = es;
+    }
+    delete it.toolType;
+    delete it.material;
+    return it;
+  }
+  function cloneToolForCheck(it) {
+    var c = {};
+    Object.keys(it || {}).forEach(function (k) { c[k] = it[k]; });
+    if (Array.isArray(it.properties)) c.properties = it.properties.map(function (p) { return p && typeof p === 'object' ? Object.assign({}, p) : p; });
+    if (Array.isArray(it.enchantments)) c.enchantments = it.enchantments.slice();
+    return c;
+  }
+  function toolNumber(v, def) {
+    if (v === undefined || v === null || v === '') return def;
+    var n = Number(v);
+    return isFinite(n) ? n : def;
+  }
+  function toolDurability(it) {
+    var n = Number(it.durability);
+    return (Number.isInteger(n) && n >= 1 && n <= 1000000) ? n : 250;
+  }
+
   // ---------------------------------------------------------------- validation
   function validateFaceTextures(errors, faceTextures, label) {
     if (faceTextures === undefined || faceTextures === null) return;
@@ -153,7 +341,53 @@
         if (ji(it.nutrition) < 0 || ji(it.nutrition) > 20) errors.push(label + ' 饱食度需在 0-20 之间');
         if (Number(it.saturation) < 0) errors.push(label + ' 饱和度不能为负');
       }
-      if (it.kind === 'tool' && !TOOL_KINDS[it.toolType]) errors.push(label + ' 工具类型无效');
+      if (it.kind === 'tool') {
+        var propsForDeps = null;
+        if (!Array.isArray(it.properties)) {
+          if (!LEGACY_TOOL_DEFAULTS[it.toolType]) errors.push(label + ' 工具类型无效');
+          else propsForDeps = [defaultToolProperty(it.toolType)];
+        } else if (!it.properties.length) {
+          errors.push(label + ' 至少添加一个工具 / 武器属性');
+          propsForDeps = [];
+        } else {
+          propsForDeps = [];
+          var pTypes = {};
+          var exclusiveCount = 0;
+          it.properties.forEach(function (p) {
+            if (!p || typeof p !== 'object' || !TOOL_TYPE_MAP[p.type]) { errors.push(label + ' 工具 / 武器属性类型无效'); return; }
+            if (pTypes[p.type]) { errors.push(label + ' 属性类型重复: ' + p.type); return; }
+            pTypes[p.type] = true;
+            if (toolTypeIsExclusive(p.type)) exclusiveCount++;
+            if (p.type === 'pickaxe' && p.harvestTier !== undefined && !HARVEST_TIERS[p.harvestTier]) errors.push(label + ' 挖掘等级无效');
+            propsForDeps.push(normalizeToolProperty(p));
+          });
+          if (exclusiveCount > 0 && it.properties.length > 1) errors.push(label + ' 独占属性（盾牌 / 矛 / 剪刀）不能与其他工具 / 武器属性共存');
+        }
+        if (!it.unbreakable && it.durability !== undefined && it.durability !== null && it.durability !== '') {
+          var toolDur = Number(it.durability);
+          if (!(Number.isInteger(toolDur) && toolDur >= 1 && toolDur <= 1000000)) errors.push(label + ' 耐久值需为 1-1000000 的正整数');
+        }
+        if (it.attackDamage !== undefined && it.attackDamage !== null && it.attackDamage !== '' && !isFinite(Number(it.attackDamage))) errors.push(label + ' 攻击伤害必须为数字');
+        if (it.attackSpeed !== undefined && it.attackSpeed !== null && it.attackSpeed !== '' && !isFinite(Number(it.attackSpeed))) errors.push(label + ' 攻击速度必须为数字');
+        if (it.enchantments !== undefined && it.enchantments !== null) {
+          if (!Array.isArray(it.enchantments)) errors.push(label + ' 可用附魔格式无效');
+          else {
+            var enSeen = {};
+            it.enchantments.forEach(function (eid) {
+              if (typeof eid !== 'string' || !TOOL_ENCH_MAP[eid]) { errors.push(label + ' 可用附魔无效: ' + eid); return; }
+              if (enSeen[eid]) { errors.push(label + ' 可用附魔重复: ' + eid); return; }
+              enSeen[eid] = true;
+              if (propsForDeps && !toolEnchantDependencyOk(eid, propsForDeps)) {
+                var edef = TOOL_ENCH_MAP[eid];
+                if (edef.group === 'trident') errors.push(label + ' 附魔 ' + edef.label + ' 需要剑启用“三叉戟投掷”');
+                else if (eid === 'sweeping_edge') errors.push(label + ' 附魔 横扫之刃 需要剑启用“横扫”');
+                else if (eid === 'lunge') errors.push(label + ' 附魔 突刺 需要矛属性');
+                else errors.push(label + ' 附魔 ' + edef.label + ' 依赖不满足');
+              }
+            });
+          }
+        }
+      }
       if (it.kind === 'armor' && (!ARMOR_MATERIALS[it.armorMaterial] || !ARMOR_SLOTS[it.slot])) errors.push(label + ' 盔甲材料或部位无效');
       if (!hasBytes(it.texture)) errors.push(label + ' 需要上传 PNG 材质');
     });
@@ -657,7 +891,14 @@
     var authors = Array.isArray(mod.authors) ? mod.authors.filter(Boolean) : (mod.authors ? [mod.authors] : []);
     var description = String(mod.description || '');
     var license = String(mod.license || 'All Rights Reserved');
-    var items = config.items || [];
+    var items = (config.items || []).map(function (raw) {
+      var c = {};
+      Object.keys(raw || {}).forEach(function (k) { c[k] = raw[k]; });
+      if (Array.isArray(raw && raw.properties)) c.properties = raw.properties.map(function (p) { return p && typeof p === 'object' ? Object.assign({}, p) : p; });
+      if (Array.isArray(raw && raw.enchantments)) c.enchantments = raw.enchantments.slice();
+      if ((c.kind || 'basic') === 'tool') normalizeToolItem(c);
+      return c;
+    });
     var blocks = config.blocks || [];
     var mobs = config.mobs || [];
     var recipes = config.recipes || [];
@@ -1079,22 +1320,181 @@
     // ---------------- items
     var itemBody = [];
     var itemFields = [];
+    var itemTags = {};
+    var hasToolItems = false;
+    var needModToolItemClass = false;
+    var needModTridentToolItemClass = false;
+    function addItemTag(tag, id) {
+      if (!itemTags[tag]) itemTags[tag] = [];
+      if (itemTags[tag].indexOf(id) < 0) itemTags[tag].push(id);
+    }
+    function simpleItemModel(id, parent) {
+      addJson('src/main/resources/assets/' + ns + '/items/' + id + '.json', { model: { type: 'minecraft:model', model: ns + ':item/' + id } });
+      addJson('src/main/resources/assets/' + ns + '/models/item/' + id + '.json', { parent: parent, textures: { layer0: ns + ':item/' + id } });
+    }
+    function specialTransformation() {
+      return {
+        left_rotation: [0.0, 0.0, 0.0, 1.0],
+        right_rotation: [0.0, 0.0, 0.0, 1.0],
+        scale: [1.0, -1.0, -1.0],
+        translation: [0.0, 0.0, 0.0]
+      };
+    }
+    function shieldItemModel(id) {
+      addJson('src/main/resources/assets/' + ns + '/models/item/' + id + '.json', { parent: 'minecraft:item/generated', textures: { layer0: ns + ':item/' + id } });
+      addJson('src/main/resources/assets/' + ns + '/items/' + id + '.json', {
+        model: {
+          type: 'minecraft:condition',
+          property: 'minecraft:using_item',
+          on_false: { type: 'minecraft:model', model: ns + ':item/' + id },
+          on_true: { type: 'minecraft:special', base: 'minecraft:item/shield_blocking', model: { type: 'minecraft:shield' } },
+          transformation: specialTransformation()
+        }
+      });
+    }
+    function spearItemModel(id) {
+      addJson('src/main/resources/assets/' + ns + '/models/item/' + id + '.json', { parent: 'minecraft:item/generated', textures: { layer0: ns + ':item/' + id } });
+      addJson('src/main/resources/assets/' + ns + '/models/item/' + id + '_in_hand.json', { parent: 'minecraft:item/spear_in_hand', textures: { layer0: ns + ':item/' + id } });
+      addJson('src/main/resources/assets/' + ns + '/items/' + id + '.json', {
+        model: {
+          type: 'minecraft:select',
+          property: 'minecraft:display_context',
+          cases: [{ when: ['gui', 'ground', 'fixed', 'on_shelf'], model: { type: 'minecraft:model', model: ns + ':item/' + id } }],
+          fallback: { type: 'minecraft:model', model: ns + ':item/' + id + '_in_hand' }
+        },
+        swap_animation_scale: 1.95
+      });
+    }
+    function tridentItemModel(id) {
+      addJson('src/main/resources/assets/' + ns + '/models/item/' + id + '.json', { parent: 'minecraft:item/handheld', textures: { layer0: ns + ':item/' + id } });
+      addJson('src/main/resources/assets/' + ns + '/items/' + id + '.json', {
+        model: {
+          type: 'minecraft:select',
+          property: 'minecraft:display_context',
+          cases: [{ when: ['gui', 'ground', 'fixed', 'on_shelf'], model: { type: 'minecraft:model', model: ns + ':item/' + id } }],
+          fallback: {
+            type: 'minecraft:condition',
+            property: 'minecraft:using_item',
+            on_false: { type: 'minecraft:special', base: 'minecraft:item/trident_in_hand', model: { type: 'minecraft:trident' } },
+            on_true: { type: 'minecraft:special', base: 'minecraft:item/trident_throwing', model: { type: 'minecraft:trident' } },
+            transformation: specialTransformation()
+          }
+        }
+      });
+    }
+    function toolRulesJava(byType) {
+      var rules = [];
+      if (byType.pickaxe) {
+        var ti = HARVEST_TIERS[byType.pickaxe.harvestTier] || HARVEST_TIERS.diamond;
+        rules.push('Tool.Rule.deniesDrops(blocks.getOrThrow(BlockTags.' + ti.tag + '))');
+        rules.push('Tool.Rule.minesAndDrops(blocks.getOrThrow(BlockTags.MINEABLE_WITH_PICKAXE), ' + jf(ti.speed) + ')');
+      }
+      if (byType.axe) rules.push('Tool.Rule.minesAndDrops(blocks.getOrThrow(BlockTags.MINEABLE_WITH_AXE), ' + jf(EXTRA_TOOL_SPEED) + ')');
+      if (byType.shovel) rules.push('Tool.Rule.minesAndDrops(blocks.getOrThrow(BlockTags.MINEABLE_WITH_SHOVEL), ' + jf(EXTRA_TOOL_SPEED) + ')');
+      if (byType.hoe) rules.push('Tool.Rule.minesAndDrops(blocks.getOrThrow(BlockTags.MINEABLE_WITH_HOE), ' + jf(EXTRA_TOOL_SPEED) + ')');
+      if (byType.sword) {
+        rules.push('Tool.Rule.minesAndDrops(HolderSet.direct(blocks.getOrThrow(BlockItemIds.COBWEB.block())), 15.0F)');
+        rules.push('Tool.Rule.overrideSpeed(blocks.getOrThrow(BlockTags.SWORD_INSTANTLY_MINES), Float.MAX_VALUE)');
+        rules.push('Tool.Rule.overrideSpeed(blocks.getOrThrow(BlockTags.SWORD_EFFICIENT), 1.5F)');
+      }
+      return '        props.delayedComponent(DataComponents.TOOL, blocks -> new Tool(List.of(' + rules.join(', ') + '), 1.0F, 1, true));';
+    }
     items.forEach(function (it) {
       var kind = it.kind || 'basic';
       var fid = field(it.id);
       itemFields.push('    public static Item ' + fid + ';');
       addBytes('src/main/resources/assets/' + ns + '/textures/item/' + it.id + '.png', it.texture);
-      addJson('src/main/resources/assets/' + ns + '/items/' + it.id + '.json', { model: { type: 'minecraft:model', model: ns + ':item/' + it.id } });
-      var parent = kind === 'tool' ? 'minecraft:item/handheld' : 'minecraft:item/generated';
-      addJson('src/main/resources/assets/' + ns + '/models/item/' + it.id + '.json', { parent: parent, textures: { layer0: ns + ':item/' + it.id } });
       lang['item.' + ns + '.' + it.id] = it.name;
-
-      itemBody.push('        props = props("' + it.id + '");');
       var rarity = RARITIES[it.rarity || 'common'];
+
+      if (kind === 'tool') {
+        hasToolItems = true;
+        var byType = {};
+        (it.properties || []).forEach(function (p) { byType[p.type] = p; });
+        var durability = toolDurability(it);
+        var ad = toolNumber(it.attackDamage, 4);
+        var as = toolNumber(it.attackSpeed, -2.4);
+        var weaponDisable = (byType.axe && byType.axe.disableShield) ? 5.0 : 0.0;
+        var lines = [];
+        lines.push('        props = props("' + it.id + '");');
+        if (rarity) lines.push('        props.rarity(Rarity.' + rarity + ');');
+        if (it.fireproof) lines.push('        props.fireResistant();');
+        if (byType.shield) {
+          shieldItemModel(it.id);
+          lines.push('        props.durability(' + durability + ');');
+          if (it.unbreakable) lines.push('        props.component(DataComponents.UNBREAKABLE, Unit.INSTANCE);');
+          lines.push('        props.enchantable(10);');
+          lines.push('        props.attributes(toolAttributes(' + jd(ad) + ', ' + jd(as) + '));');
+          lines.push('        props.component(DataComponents.WEAPON, new Weapon(1, 0.0F));');
+          lines.push('        props.component(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY);');
+          lines.push('        props.repairable(ItemTags.WOODEN_TOOL_MATERIALS);');
+          lines.push('        props.equippableUnswappable(EquipmentSlot.OFFHAND);');
+          lines.push('        props.dispensed(DispenseBehaviorIds.EQUIPMENT);');
+          lines.push('        props.delayedComponent(DataComponents.BLOCKS_ATTACKS, lookup -> new BlocksAttacks(0.25F, 1.0F, List.of(new BlocksAttacks.DamageReduction(90.0F, Optional.empty(), 0.0F, 1.0F)), new BlocksAttacks.ItemDamageFunction(3.0F, 1.0F, 1.0F), Optional.of(lookup.getOrThrow(DamageTypeTags.BYPASSES_SHIELD)), Optional.of(SoundEvents.SHIELD_BLOCK), Optional.of(SoundEvents.SHIELD_BREAK)));');
+          lines.push('        props.component(DataComponents.BREAK_SOUND, SoundEvents.SHIELD_BREAK);');
+          lines.forEach(function (l) { itemBody.push(l); });
+          itemBody.push('        ' + fid + ' = Registry.register(BuiltInRegistries.ITEM, key("' + it.id + '"), new ShieldItem(props));');
+        } else if (byType.spear) {
+          spearItemModel(it.id);
+          lines.push('        props.spear(ToolMaterial.DIAMOND, ' + SPEAR_PRESET.map(jf).join(', ') + ');');
+          lines.push('        props.durability(' + durability + ');');
+          if (it.unbreakable) lines.push('        props.component(DataComponents.UNBREAKABLE, Unit.INSTANCE);');
+          lines.push('        props.enchantable(10);');
+          lines.push('        props.attributes(toolAttributes(' + jd(ad) + ', ' + jd(as) + '));');
+          lines.push('        props.component(DataComponents.WEAPON, new Weapon(1, 0.0F));');
+          lines.forEach(function (l) { itemBody.push(l); });
+          itemBody.push('        ' + fid + ' = register("' + it.id + '", props);');
+        } else if (byType.shears) {
+          simpleItemModel(it.id, 'minecraft:item/generated');
+          lines.push('        props.durability(' + durability + ');');
+          if (it.unbreakable) lines.push('        props.component(DataComponents.UNBREAKABLE, Unit.INSTANCE);');
+          lines.push('        props.enchantable(10);');
+          lines.push('        props.attributes(toolAttributes(' + jd(ad) + ', ' + jd(as) + '));');
+          lines.push('        props.component(DataComponents.WEAPON, new Weapon(1, 0.0F));');
+          lines.push('        props.delayedComponent(DataComponents.TOOL, ShearsItem::createToolProperties);');
+          lines.push('        props.dispensed(DispenseBehaviorIds.SHEARS);');
+          lines.forEach(function (l) { itemBody.push(l); });
+          itemBody.push('        ' + fid + ' = Registry.register(BuiltInRegistries.ITEM, key("' + it.id + '"), new ShearsItem(props));');
+        } else {
+          var tridentThrow = !!(byType.sword && byType.sword.tridentThrow);
+          var transformKeys = [];
+          if (byType.axe) transformKeys.push('BlockTransformers.AXE');
+          if (byType.shovel && byType.shovel.flattenGrass) transformKeys.push('BlockTransformers.SHOVEL');
+          if (byType.hoe && byType.hoe.tillSoil) transformKeys.push('BlockTransformers.HOE');
+          if (tridentThrow) tridentItemModel(it.id);
+          else simpleItemModel(it.id, 'minecraft:item/handheld');
+          lines.push('        props.durability(' + durability + ');');
+          if (it.unbreakable) lines.push('        props.component(DataComponents.UNBREAKABLE, Unit.INSTANCE);');
+          lines.push('        props.enchantable(10);');
+          lines.push('        props.attributes(toolAttributes(' + jd(ad) + ', ' + jd(as) + '));');
+          lines.push('        props.component(DataComponents.WEAPON, new Weapon(1, ' + jf(weaponDisable) + '));');
+          lines.push(toolRulesJava(byType));
+          lines.forEach(function (l) { itemBody.push(l); });
+          if (tridentThrow && transformKeys.length) {
+            needModToolItemClass = true;
+            needModTridentToolItemClass = true;
+            itemBody.push('        ' + fid + ' = Registry.register(BuiltInRegistries.ITEM, key("' + it.id + '"), new ModTridentToolItem(props, List.of(' + transformKeys.join(', ') + ')));');
+          } else if (tridentThrow) {
+            itemBody.push('        ' + fid + ' = Registry.register(BuiltInRegistries.ITEM, key("' + it.id + '"), new TridentItem(props));');
+          } else if (transformKeys.length) {
+            needModToolItemClass = true;
+            itemBody.push('        ' + fid + ' = Registry.register(BuiltInRegistries.ITEM, key("' + it.id + '"), new ModToolItem(props, List.of(' + transformKeys.join(', ') + ')));');
+          } else {
+            itemBody.push('        ' + fid + ' = register("' + it.id + '", props);');
+          }
+        }
+        if (byType.sword && byType.sword.sweep) addItemTag('swords', ns + ':' + it.id);
+        (it.enchantments || []).forEach(function (eid) {
+          var edef = TOOL_ENCH_MAP[eid];
+          if (edef) addItemTag(edef.tag, ns + ':' + it.id);
+        });
+        return;
+      }
+
+      simpleItemModel(it.id, 'minecraft:item/generated');
+      itemBody.push('        props = props("' + it.id + '");');
       if (kind === 'basic' || kind === 'food') {
         itemBody.push('        props.stacksTo(' + clamp(ji(it.stackSize, 64), 1, 64) + ');');
-      }
-      if (kind === 'basic' || kind === 'food') {
         if (rarity) itemBody.push('        props.rarity(Rarity.' + rarity + ');');
         if (it.fireproof) itemBody.push('        props.fireResistant();');
       }
@@ -1109,15 +1509,6 @@
           consume += '.onConsume(new ApplyStatusEffectsConsumeEffect(new MobEffectInstance(MobEffects.' + fx + ', ' + ticks + ', ' + amp + '), ' + jf(prob) + '))';
         });
         itemBody.push('        props.food(new FoodProperties(' + clamp(ji(it.nutrition, 4), 0, 20) + ', ' + jf(Math.max(0, Number(it.saturation || 0))) + ', ' + (it.alwaysEat ? 'true' : 'false') + '), Consumables.defaultFood()' + consume + '.build());');
-      } else if (kind === 'tool') {
-        if (rarity) itemBody.push('        props.rarity(Rarity.' + rarity + ');');
-        if (it.fireproof) itemBody.push('        props.fireResistant();');
-        var tk = TOOL_KINDS[it.toolType] || 'sword';
-        var tm = TOOL_MATERIALS[it.material] || 'IRON';
-        var defaults = { sword: [3.0, -2.4], pickaxe: [1.0, -2.8], axe: [5.0, -3.0], shovel: [1.5, -3.0], hoe: [-2.0, -3.0] }[tk];
-        var ad = it.attackDamage === undefined || it.attackDamage === '' ? defaults[0] : Number(it.attackDamage);
-        var as = it.attackSpeed === undefined || it.attackSpeed === '' ? defaults[1] : Number(it.attackSpeed);
-        itemBody.push('        props.' + tk + '(ToolMaterial.' + tm + ', ' + jf(ad) + ', ' + jf(as) + ');');
       } else if (kind === 'armor') {
         if (rarity) itemBody.push('        props.rarity(Rarity.' + rarity + ');');
         if (it.fireproof) itemBody.push('        props.fireResistant();');
@@ -1126,6 +1517,10 @@
         itemBody.push('        props.humanoidArmor(ArmorMaterials.' + am + ', ArmorType.' + slot + ');');
       }
       itemBody.push('        ' + fid + ' = register("' + it.id + '", props);');
+    });
+    Object.keys(itemTags).forEach(function (tag) {
+      var arr = itemTags[tag];
+      if (arr && arr.length) addJson('src/main/resources/data/minecraft/tags/item/' + tag + '.json', { values: arr });
     });
 
     var seedsField = null;
@@ -1581,7 +1976,32 @@
         'import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;\n' +
         'import net.minecraft.world.item.equipment.ArmorMaterials;\n' +
         'import net.minecraft.world.item.equipment.ArmorType;\n' +
-        'import net.minecraft.world.level.block.Block;\n\n' +
+        'import net.minecraft.world.level.block.Block;\n' +
+        (hasToolItems ?
+          'import java.util.List;\n' +
+          'import java.util.Optional;\n' +
+          'import net.minecraft.core.HolderSet;\n' +
+          'import net.minecraft.core.component.DataComponents;\n' +
+          'import net.minecraft.core.dispenser.DispenseBehaviorIds;\n' +
+          'import net.minecraft.references.BlockItemIds;\n' +
+          'import net.minecraft.sounds.SoundEvents;\n' +
+          'import net.minecraft.tags.BlockTags;\n' +
+          'import net.minecraft.tags.DamageTypeTags;\n' +
+          'import net.minecraft.tags.ItemTags;\n' +
+          'import net.minecraft.util.Unit;\n' +
+          'import net.minecraft.world.entity.EquipmentSlot;\n' +
+          'import net.minecraft.world.entity.EquipmentSlotGroup;\n' +
+          'import net.minecraft.world.entity.ai.attributes.AttributeModifier;\n' +
+          'import net.minecraft.world.entity.ai.attributes.Attributes;\n' +
+          'import net.minecraft.world.item.ShieldItem;\n' +
+          'import net.minecraft.world.item.ShearsItem;\n' +
+          'import net.minecraft.world.item.TridentItem;\n' +
+          'import net.minecraft.world.item.component.BlockTransformers;\n' +
+          'import net.minecraft.world.item.component.BlocksAttacks;\n' +
+          'import net.minecraft.world.item.component.ItemAttributeModifiers;\n' +
+          'import net.minecraft.world.item.component.Tool;\n' +
+          'import net.minecraft.world.item.component.Weapon;\n' +
+          'import net.minecraft.world.level.block.entity.BannerPatternLayers;\n' : '') + '\n' +
         'public class ModItems {\n' +
         '    public static CreativeModeTab TAB;\n' +
         itemFields.join('\n') + (itemFields.length ? '\n' : '') + '\n' +
@@ -1599,6 +2019,13 @@
         '                        })\n' +
         '                        .build());\n' +
         '    }\n\n' +
+        (hasToolItems ?
+          '    private static ItemAttributeModifiers toolAttributes(double attackDamage, double attackSpeed) {\n' +
+          '        return ItemAttributeModifiers.builder()\n' +
+          '                .add(Attributes.ATTACK_DAMAGE, new AttributeModifier(Item.BASE_ATTACK_DAMAGE_ID, attackDamage, AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND)\n' +
+          '                .add(Attributes.ATTACK_SPEED, new AttributeModifier(Item.BASE_ATTACK_SPEED_ID, attackSpeed, AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND)\n' +
+          '                .build();\n' +
+          '    }\n\n' : '') +
         '    private static ResourceKey<Item> key(String name) {\n' +
         '        return ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, name));\n' +
         '    }\n\n' +
@@ -1615,6 +2042,63 @@
           '        item.registerBlocks(Item.BY_BLOCK, item);\n' +
           '        return Registry.register(BuiltInRegistries.ITEM, key, item);\n' +
           '    }\n' : '') +
+        '}\n');
+    }
+
+    // ---------------- combined tool helper classes
+    if (needModToolItemClass) {
+      add('src/main/java/' + pkgPath + '/ModToolItem.java',
+        'package ' + pkg + ';\n\n' +
+        'import java.util.List;\n' +
+        'import net.minecraft.core.HolderLookup;\n' +
+        'import net.minecraft.core.component.BlockTransformer;\n' +
+        'import net.minecraft.core.registries.Registries;\n' +
+        'import net.minecraft.resources.ResourceKey;\n' +
+        'import net.minecraft.world.InteractionResult;\n' +
+        'import net.minecraft.world.item.Item;\n' +
+        'import net.minecraft.world.item.context.UseOnContext;\n\n' +
+        'public class ModToolItem extends Item {\n' +
+        '    private final List<ResourceKey<BlockTransformer>> transformers;\n\n' +
+        '    public ModToolItem(Item.Properties properties, List<ResourceKey<BlockTransformer>> transformers) {\n' +
+        '        super(properties);\n' +
+        '        this.transformers = transformers;\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public InteractionResult useOn(UseOnContext context) {\n' +
+        '        return applyTransforms(context, this.transformers);\n' +
+        '    }\n\n' +
+        '    public static InteractionResult applyTransforms(UseOnContext context, List<ResourceKey<BlockTransformer>> transformers) {\n' +
+        '        HolderLookup.RegistryLookup<BlockTransformer> lookup = context.getLevel().registryAccess().lookupOrThrow(Registries.BLOCK_TRANSFORMER);\n' +
+        '        for (ResourceKey<BlockTransformer> key : transformers) {\n' +
+        '            InteractionResult result = lookup.getOrThrow(key).value().transformBlock(context);\n' +
+        '            if (result.consumesAction()) {\n' +
+        '                return result;\n' +
+        '            }\n' +
+        '        }\n' +
+        '        return InteractionResult.PASS;\n' +
+        '    }\n' +
+        '}\n');
+    }
+    if (needModTridentToolItemClass) {
+      add('src/main/java/' + pkgPath + '/ModTridentToolItem.java',
+        'package ' + pkg + ';\n\n' +
+        'import java.util.List;\n' +
+        'import net.minecraft.core.component.BlockTransformer;\n' +
+        'import net.minecraft.resources.ResourceKey;\n' +
+        'import net.minecraft.world.InteractionResult;\n' +
+        'import net.minecraft.world.item.Item;\n' +
+        'import net.minecraft.world.item.TridentItem;\n' +
+        'import net.minecraft.world.item.context.UseOnContext;\n\n' +
+        'public class ModTridentToolItem extends TridentItem {\n' +
+        '    private final List<ResourceKey<BlockTransformer>> transformers;\n\n' +
+        '    public ModTridentToolItem(Item.Properties properties, List<ResourceKey<BlockTransformer>> transformers) {\n' +
+        '        super(properties);\n' +
+        '        this.transformers = transformers;\n' +
+        '    }\n\n' +
+        '    @Override\n' +
+        '    public InteractionResult useOn(UseOnContext context) {\n' +
+        '        return ModToolItem.applyTransforms(context, this.transformers);\n' +
+        '    }\n' +
         '}\n');
     }
 
@@ -3582,10 +4066,22 @@
     LOOM_VERSION: LOOM_VERSION,
     GRADLE_VERSION: GRADLE_VERSION,
     RARITIES: RARITIES,
-    TOOL_MATERIALS: TOOL_MATERIALS,
     ARMOR_MATERIALS: ARMOR_MATERIALS,
     ARMOR_SLOTS: ARMOR_SLOTS,
-    TOOL_KINDS: TOOL_KINDS,
+    HARVEST_TIERS: HARVEST_TIERS,
+    TOOL_TYPE_DEFS: TOOL_TYPE_DEFS,
+    TOOL_TYPE_MAP: TOOL_TYPE_MAP,
+    TOOL_ENCH_GROUPS: TOOL_ENCH_GROUPS,
+    TOOL_ENCH_MAP: TOOL_ENCH_MAP,
+    TOOL_ENCH_IDS: TOOL_ENCH_IDS,
+    defaultToolProperty: defaultToolProperty,
+    normalizeToolProperty: normalizeToolProperty,
+    toolPropByType: toolPropByType,
+    toolTypeIsExclusive: toolTypeIsExclusive,
+    toolEnchantApplicable: toolEnchantApplicable,
+    toolEnchantDependencyOk: toolEnchantDependencyOk,
+    defaultToolEnchantments: defaultToolEnchantments,
+    normalizeToolItem: normalizeToolItem,
     MOB_EFFECTS: MOB_EFFECTS,
     SOUND_SETS: SOUND_SETS,
     ALTAR_SOUNDS: ALTAR_SOUNDS,

@@ -120,8 +120,14 @@
     { value: 'stairs', label: '楼梯 stairs' }
   ];
   var RARITY_OPTS = [{ value: 'common', label: '普通 common' }, { value: 'uncommon', label: '罕见 uncommon' }, { value: 'rare', label: '稀有 rare' }, { value: 'epic', label: '史诗 epic' }];
-  var TOOL_TYPE_OPTS = [{ value: 'sword', label: '剑 sword' }, { value: 'pickaxe', label: '镐 pickaxe' }, { value: 'axe', label: '斧 axe' }, { value: 'shovel', label: '锹 shovel' }, { value: 'hoe', label: '锄 hoe' }];
-  var TOOL_MAT_OPTS = [{ value: 'wood', label: '木头 wood' }, { value: 'stone', label: '石头 stone' }, { value: 'copper', label: '铜 copper' }, { value: 'iron', label: '铁 iron' }, { value: 'diamond', label: '钻石 diamond' }, { value: 'gold', label: '金 gold' }, { value: 'netherite', label: '下界合金 netherite' }];
+  var TOOL_TYPE_DEFS = Gen.TOOL_TYPE_DEFS || [];
+  var TOOL_TYPE_MAP = Gen.TOOL_TYPE_MAP || {};
+  var TOOL_ENCH_GROUPS = Gen.TOOL_ENCH_GROUPS || [];
+  var TOOL_ENCH_MAP = Gen.TOOL_ENCH_MAP || {};
+  var TOOL_ENCH_IDS = Gen.TOOL_ENCH_IDS || [];
+  var TOOL_BASE_TYPES = ['sword', 'pickaxe', 'axe', 'shovel', 'hoe'];
+  var TOOL_EXCLUSIVE_TYPES = ['spear', 'shield', 'shears'];
+  var HARVEST_TIER_OPTS = ['wood', 'stone', 'iron', 'diamond', 'netherite'].map(function (k) { return { value: k, label: (Gen.HARVEST_TIERS[k] || {}).label || k }; });
   var ARMOR_SLOT_OPTS = [{ value: 'helmet', label: '头盔 helmet' }, { value: 'chestplate', label: '胸甲 chestplate' }, { value: 'leggings', label: '护腿 leggings' }, { value: 'boots', label: '靴子 boots' }];
   var ARMOR_MAT_OPTS = [{ value: 'leather', label: '皮革 leather' }, { value: 'copper', label: '铜 copper' }, { value: 'chainmail', label: '锁链 chainmail' }, { value: 'iron', label: '铁 iron' }, { value: 'gold', label: '金 gold' }, { value: 'diamond', label: '钻石 diamond' }, { value: 'turtle_scute', label: '海龟鳞甲 turtle_scute' }, { value: 'netherite', label: '下界合金 netherite' }, { value: 'armadillo_scute', label: '犰狳甲 armadillo_scute' }];
   var SOUND_OPTS = [
@@ -571,9 +577,19 @@
       opts.hint ? h('span', { class: 'hint', text: opts.hint }) : null);
   }
 
+  function makeTagPills(tags) {
+    var tagsBox = h('div', { class: 'card-tags' });
+    (tags || []).forEach(function (t) {
+      if (!t) return;
+      tagsBox.appendChild(h('span', { class: 'pill ' + (t[1] || ''), text: t[0] }));
+    });
+    return tagsBox;
+  }
+
   function card(key, cfg) {
     var isOpen = openCards[key] !== false;
     var details = h('details', { class: 'card' });
+    details.dataset.key = key;
     if (isOpen) details.setAttribute('open', '');
     details.addEventListener('toggle', function () { openCards[key] = details.open; });
     var actionsBox = h('div', { class: 'card-actions' });
@@ -584,11 +600,7 @@
     var iconBox = h('div', { class: 'card-mini-icon' });
     if (cfg.iconUpload) iconBox.appendChild(h('img', { src: cfg.iconUpload.url, alt: '' }));
     else iconBox.appendChild(h('span', { class: 'glyph', text: cfg.glyph || '?' }));
-    var tagsBox = h('div', { class: 'card-tags' });
-    (cfg.tags || []).forEach(function (t) {
-      if (!t) return;
-      tagsBox.appendChild(h('span', { class: 'pill ' + (t[1] || ''), text: t[0] }));
-    });
+    var tagsBox = makeTagPills(cfg.tags);
     var summary = h('summary', {},
       h('span', { class: 'card-caret' }),
       iconBox,
@@ -1298,14 +1310,28 @@
         icon: mod.icon ? mod.icon.bytes : null
       },
       items: S.items.map(function (it) {
+        var isTool = it.kind === 'tool';
+        var props = isTool ? (Array.isArray(it.properties) ? it.properties : []).map(function (p) {
+          if (!p || typeof p !== 'object') return null;
+          var o = { type: p.type };
+          if (p.type === 'sword') { o.sweep = p.sweep !== false; o.tridentThrow = !!p.tridentThrow; }
+          else if (p.type === 'pickaxe') o.harvestTier = Gen.HARVEST_TIERS[p.harvestTier] ? p.harvestTier : 'diamond';
+          else if (p.type === 'axe') o.disableShield = p.disableShield !== false;
+          else if (p.type === 'shovel') o.flattenGrass = p.flattenGrass !== false;
+          else if (p.type === 'hoe') o.tillSoil = p.tillSoil !== false;
+          return o;
+        }).filter(Boolean) : undefined;
         return {
           id: String(it.id || '').trim(), name: it.name || '', kind: it.kind, texture: it.texture ? it.texture.bytes : null,
           stackSize: numOr(it.stackSize, 64), rarity: it.rarity, fireproof: !!it.fireproof,
           nutrition: numOr(it.nutrition, 4), saturation: numOr(it.saturation, 2), eatSeconds: numOr(it.eatSeconds, 1.6), alwaysEat: !!it.alwaysEat,
           effects: (it.effects || []).map(function (ef) { return { effect: ef.effect, duration: numOr(ef.duration, 5), amplifier: numOr(ef.amplifier, 0), probability: ef.probability === '' || ef.probability === undefined ? 1 : Number(ef.probability) }; }),
-          toolType: it.toolType, material: it.material,
-          attackDamage: it.attackDamage === '' || it.attackDamage === undefined ? undefined : Number(it.attackDamage),
-          attackSpeed: it.attackSpeed === '' || it.attackSpeed === undefined ? undefined : Number(it.attackSpeed),
+          durability: isTool && it.durability !== '' && it.durability !== undefined && it.durability !== null ? Number(it.durability) : undefined,
+          unbreakable: !!it.unbreakable,
+          attackDamage: it.attackDamage === '' || it.attackDamage === undefined || it.attackDamage === null ? undefined : Number(it.attackDamage),
+          attackSpeed: it.attackSpeed === '' || it.attackSpeed === undefined || it.attackSpeed === null ? undefined : Number(it.attackSpeed),
+          properties: props,
+          enchantments: isTool && Array.isArray(it.enchantments) ? it.enchantments.slice() : undefined,
           slot: it.slot, armorMaterial: it.armorMaterial
         };
       }),
@@ -1493,6 +1519,226 @@
   // list containers and render registration
   var itemListEl, blockListEl, recipeListEl, mobListEl, specialListEl, modelListEl, mixinEls = {};
 
+  // ---------------------------------------------------------------- tool / weapon editor
+  function toolProps(it) { return Array.isArray(it.properties) ? it.properties : []; }
+  function syncToolEnchantments(it) {
+    var cur = Array.isArray(it.enchantments) ? it.enchantments : [];
+    it.enchantments = TOOL_ENCH_IDS.filter(function (id) { return cur.indexOf(id) >= 0 && Gen.toolEnchantApplicable(id, it.properties); });
+  }
+  function normalizeItemForState(it) {
+    if (!it || typeof it !== 'object') return it;
+    if ((it.kind || 'basic') === 'tool') {
+      Gen.normalizeToolItem(it);
+      syncToolEnchantments(it);
+      if (!it.rarity) it.rarity = 'common';
+      it.fireproof = !!it.fireproof;
+    }
+    return it;
+  }
+  function itemCardTags(it) {
+    var kind = it.kind || 'basic';
+    var kindLabel = (ITEM_KINDS.filter(function (k) { return k.value === kind; })[0] || { label: kind }).label.split('（')[0];
+    var tags = [['item', 'green'], [kindLabel, '']];
+    if (kind === 'tool') {
+      var props = toolProps(it);
+      var names = props.map(function (p) { return (TOOL_TYPE_MAP[p.type] || {}).short || p.type; });
+      if (names.length) tags.push([names.join('+'), '']);
+      tags.push(['附魔 ' + (Array.isArray(it.enchantments) ? it.enchantments.length : 0), '']);
+      if (it.unbreakable) tags.push(['无法破坏', 'gold']);
+      else {
+        var dv = it.durability === '' || it.durability === undefined || it.durability === null ? 250 : Number(it.durability);
+        if (!isFinite(dv)) dv = 250;
+        tags.push(['耐久 ' + dv, '']);
+      }
+    }
+    return tags;
+  }
+  function refreshItemCardTags(it) {
+    if (!itemListEl || !it || !it._key) return;
+    var el = itemListEl.querySelector('details.card[data-key="' + it._key + '"]');
+    if (!el) return;
+    var old = el.querySelector('.card-tags');
+    if (old) old.replaceWith(makeTagPills(itemCardTags(it)));
+  }
+  function optToggle(labelText, checked, disabled, title, onChange) {
+    var cb = h('input', { type: 'checkbox' });
+    cb.checked = !!checked;
+    cb.disabled = !!disabled;
+    if (title) cb.title = title;
+    cb.addEventListener('change', function () {
+      onChange(cb.checked);
+      schedulePreview();
+    });
+    var lab = h('label', { class: 'opt-toggle' + (disabled ? ' is-disabled' : '') }, h('span', { text: labelText }), cb);
+    if (title) lab.title = title;
+    return lab;
+  }
+  function buildToolEditor(it, onStructuralChange) {
+    var root = h('div', { class: 'tool-editor' });
+    var props = toolProps(it);
+    function structural() { onStructuralChange(); }
+
+    root.appendChild(h('div', { class: 'subhead', text: '通用属性' }));
+    var durField = numField('耐久值', it, 'durability', { min: 1, max: 1000000, step: 1, placeholder: '250' });
+    var durInput = durField.querySelector('input');
+    function syncUnbreakable() {
+      durInput.disabled = !!it.unbreakable;
+      durField.classList.toggle('is-disabled', !!it.unbreakable);
+    }
+    syncUnbreakable();
+    root.appendChild(h('div', { class: 'grid4 tool-general-grid' },
+      durField,
+      numField('攻击伤害', it, 'attackDamage', { step: '0.5', placeholder: '4' }),
+      numField('攻击速度', it, 'attackSpeed', { step: '0.1', placeholder: '-2.4' }),
+      h('div', { class: 'tool-toggle-cell' }, optToggle('无法破坏', it.unbreakable, false, '勾选后不再消耗耐久，耐久值输入将被禁用', function (v) {
+        it.unbreakable = v;
+        syncUnbreakable();
+        refreshItemCardTags(it);
+      }))
+    ));
+    root.appendChild(h('div', { class: 'note', text: '攻击伤害为原版玩家基础攻击力（1）之上的加成；攻击速度为原版基础攻速（4.0）之上的修正值。耐久值需为正整数（默认 250）；勾选“无法破坏”后不再消耗耐久。' }));
+    root.appendChild(h('div', { class: 'grid2 tool-meta-row' },
+      selectField('稀有度', it, 'rarity', RARITY_OPTS),
+      h('div', { class: 'tool-meta-check' }, optToggle('防火（不掉入岩浆）', it.fireproof, false, '', function (v) { it.fireproof = v; }))
+    ));
+
+    root.appendChild(h('div', { class: 'subhead', text: '可用附魔' }));
+    var enchGrid = h('div', { class: 'tool-ench-grid' });
+    TOOL_ENCH_GROUPS.forEach(function (group) {
+      var anyEnabled = group.items.some(function (e) { return Gen.toolEnchantApplicable(e.id, props); });
+      var gEl = h('div', { class: 'tool-ench-group' + (anyEnabled ? '' : ' is-off') });
+      gEl.appendChild(h('div', { class: 'tool-ench-title' },
+        h('span', { text: group.title }),
+        anyEnabled ? null : h('span', { class: 'tool-ench-warn', text: '未启用' })));
+      group.items.forEach(function (e) {
+        var applicable = Gen.toolEnchantApplicable(e.id, props);
+        var checked = Array.isArray(it.enchantments) && it.enchantments.indexOf(e.id) >= 0;
+        var tip = applicable ? e.id : (e.group === 'trident' ? '需要剑属性并勾选“三叉戟投掷”' : (e.id === 'sweeping_edge' ? '需要剑属性并勾选“横扫”' : (e.group === 'spear' ? '需要添加矛属性' : '当前属性组合不可用')));
+        gEl.appendChild(optToggle(e.label, checked, !applicable, tip, function (v) {
+          var cur = Array.isArray(it.enchantments) ? it.enchantments.slice() : [];
+          if (v) { if (cur.indexOf(e.id) < 0) cur.push(e.id); }
+          else cur = cur.filter(function (x) { return x !== e.id; });
+          it.enchantments = TOOL_ENCH_IDS.filter(function (id) { return cur.indexOf(id) >= 0; });
+          refreshItemCardTags(it);
+        }));
+      });
+      enchGrid.appendChild(gEl);
+    });
+    root.appendChild(enchGrid);
+    root.appendChild(h('div', { class: 'note', text: '勾选后生成器会把物品 ID 写入对应附魔的支持标签，使附魔台与铁砧可用；未勾选任何附魔时不写入支持标签。物品固定附魔能力值 10。原版限制：启用横扫需加入 minecraft:swords 标签，会同时解锁全部剑类附魔。' }));
+
+    root.appendChild(h('div', { class: 'subhead', text: '工具 / 武器属性' }));
+    var propList = h('div', { class: 'tool-prop-list' });
+    var exclusivePresent = props.some(function (p) { return Gen.toolTypeIsExclusive(p.type); });
+    props.forEach(function (p, pIdx) {
+      var def = TOOL_TYPE_MAP[p.type] || { label: p.type, short: p.type };
+      var row = h('div', { class: 'tool-prop-row' });
+      var delBtn = h('button', { class: 'btn tiny danger', type: 'button', text: '删除', disabled: props.length <= 1, title: props.length <= 1 ? '每个工具 / 武器至少保留一个属性' : '删除该属性', onclick: function (e) {
+        e.preventDefault();
+        if (props.length <= 1) return;
+        props.splice(pIdx, 1);
+        syncToolEnchantments(it);
+        structural();
+      } });
+      if (props.length <= 1) delBtn.classList.add('disabled');
+      row.appendChild(h('div', { class: 'tool-prop-head' },
+        h('span', { class: 'tool-prop-title' },
+          h('span', { class: 'tool-prop-name', text: def.label }),
+          h('span', { class: 'tool-prop-sub', text: def.exclusive ? '独占属性：不能与其他工具 / 武器属性并存' : '可与其他工具 / 剑共存' })),
+        delBtn));
+      var fields = h('div', { class: 'tool-prop-fields' });
+
+      var typeSel = h('select', { 'aria-label': '属性类型' });
+      var opts = [];
+      if (def.exclusive) {
+        TOOL_TYPE_DEFS.forEach(function (t) { if (t.exclusive) opts.push({ value: t.id, label: t.label, disabled: false }); });
+      } else {
+        var used = {};
+        props.forEach(function (x) { if (x.type !== p.type) used[x.type] = true; });
+        TOOL_TYPE_DEFS.forEach(function (t) {
+          if (!t.exclusive && used[t.id]) return;
+          if (t.exclusive) {
+            if (props.length > 1) opts.push({ value: t.id, label: t.label + '（独占，需先删除其他属性）', disabled: true });
+            else opts.push({ value: t.id, label: t.label + '（独占）', disabled: false });
+          } else {
+            opts.push({ value: t.id, label: t.label, disabled: false });
+          }
+        });
+      }
+      opts.forEach(function (o) {
+        var op = h('option', { value: o.value, text: o.label, disabled: !!o.disabled });
+        if (o.value === p.type) op.selected = true;
+        typeSel.appendChild(op);
+      });
+      typeSel.addEventListener('change', function () {
+        var nt = typeSel.value;
+        if (!TOOL_TYPE_MAP[nt] || nt === p.type) return;
+        props[pIdx] = Gen.defaultToolProperty(nt);
+        syncToolEnchantments(it);
+        structural();
+      });
+      fields.appendChild(h('div', { class: 'field tool-prop-type' }, h('label', { class: 'lbl', text: '属性类型' }), typeSel));
+
+      var hintText = '';
+      if (p.type === 'sword') {
+        fields.appendChild(optToggle('横扫', p.sweep !== false, false, '加入 minecraft:swords 标签启用原版横扫', function (v) {
+          p.sweep = v; syncToolEnchantments(it); structural();
+        }));
+        fields.appendChild(optToggle('三叉戟投掷', !!p.tridentThrow, false, '获得原版三叉戟蓄力投掷行为', function (v) {
+          p.tridentThrow = v; syncToolEnchantments(it); structural();
+        }));
+        hintText = '横扫：加入原版 swords 标签以启用横扫攻击；三叉戟投掷：右键蓄力投掷，并解锁三叉戟类附魔。';
+      } else if (p.type === 'pickaxe') {
+        var tierSel = h('select', { 'aria-label': '挖掘等级' });
+        HARVEST_TIER_OPTS.forEach(function (o) {
+          var op = h('option', { value: o.value, text: o.label });
+          if ((p.harvestTier || 'diamond') === o.value) op.selected = true;
+          tierSel.appendChild(op);
+        });
+        tierSel.addEventListener('change', function () { p.harvestTier = tierSel.value; schedulePreview(); });
+        fields.appendChild(h('div', { class: 'field tool-prop-tier' }, h('label', { class: 'lbl', text: '挖掘等级' }), tierSel));
+        hintText = '各等级挖掘速度：木 2 / 石 4 / 铁 6 / 钻石 8 / 下界合金 9；斧 / 锹 / 锄固定为 8。';
+      } else if (p.type === 'axe') {
+        fields.appendChild(optToggle('破盾', p.disableShield !== false, false, '攻击时禁用目标盾牌 5 秒（原版斧效果）', function (v) { p.disableShield = v; }));
+        hintText = '原木去皮仍作为斧的基础能力保留。';
+      } else if (p.type === 'shovel') {
+        fields.appendChild(optToggle('草方块变草径', p.flattenGrass !== false, false, '使用锹右键草方块可将其变为草径', function (v) { p.flattenGrass = v; }));
+        hintText = '取消后仍保留锹的挖掘速度与掉落规则。';
+      } else if (p.type === 'hoe') {
+        fields.appendChild(optToggle('耕地', p.tillSoil !== false, false, '使用锄右键泥土 / 草方块可耕地', function (v) { p.tillSoil = v; }));
+        hintText = '取消后仍保留锄的挖掘速度与掉落规则。';
+      } else if (p.type === 'spear') {
+        hintText = '原版矛突刺：攻击距离、蓄力前冲与击退由原版机制提供；固定使用非木质矛参数，耐久与攻击由通用属性决定。';
+      } else if (p.type === 'shield') {
+        hintText = '原版盾牌格挡：正面水平 90° 范围内 100% 减伤（bypasses_shield 除外），0.25 秒格挡延迟，副手装备。';
+      } else if (p.type === 'shears') {
+        hintText = '原版剪刀行为：剪羊毛、修剪植物、雕刻南瓜、去蜜脾 / 涂蜡等；暂时不能与其他属性共存。';
+      }
+      row.appendChild(fields);
+      if (hintText) row.appendChild(h('div', { class: 'hint tool-prop-hint', text: hintText }));
+      propList.appendChild(row);
+    });
+    root.appendChild(propList);
+
+    var nonExclusiveCount = props.filter(function (p) { return !Gen.toolTypeIsExclusive(p.type); }).length;
+    var allAdded = !exclusivePresent && nonExclusiveCount >= TOOL_BASE_TYPES.length;
+    var addDisabled = exclusivePresent || allAdded;
+    var addHint = exclusivePresent
+      ? '该属性暂时不能与其他工具 / 武器属性共存；可在属性类型下拉框中切换为其他独占属性（盾牌 / 矛 / 剪刀）。'
+      : (allAdded ? '已添加全部可共存的工具 / 武器属性（剑、镐、斧、锹、锄）。' : '已添加 ' + props.length + ' 个属性；工具之间、剑与工具之间可共存；盾牌 / 矛 / 剪刀为独占属性，需删除其他属性后才能选择。');
+    var addBtn = h('button', { class: 'btn small', type: 'button', text: '+ 添加属性', disabled: addDisabled, title: addDisabled ? addHint : '添加一个可共存的工具 / 武器属性', onclick: function () {
+      if (exclusivePresent) return;
+      var nextType = TOOL_BASE_TYPES.filter(function (t) { return !props.some(function (p) { return p.type === t; }); })[0];
+      if (!nextType) return;
+      props.push(Gen.defaultToolProperty(nextType));
+      syncToolEnchantments(it);
+      structural();
+    } });
+    if (addDisabled) addBtn.classList.add('disabled');
+    root.appendChild(h('div', { class: 'tool-add-row' }, addBtn, h('span', { class: 'hint', text: addHint })));
+    return root;
+  }
+
   function renderItems() {
     if (!itemListEl) return;
     itemListEl.replaceChildren();
@@ -1504,10 +1750,13 @@
     updateCounts();
   }
   function addItem() {
+    var defProps = [Gen.defaultToolProperty('sword')];
     var it = {
       _key: nk(), id: nextId('item'), name: '新物品', kind: 'basic', texture: null, stackSize: 64, rarity: 'common', fireproof: false,
-      nutrition: 4, saturation: 2.0, eatSeconds: 1.6, alwaysEat: false, effects: [], toolType: 'sword', material: 'iron',
-      attackDamage: '', attackSpeed: '', slot: 'helmet', armorMaterial: 'iron'
+      nutrition: 4, saturation: 2.0, eatSeconds: 1.6, alwaysEat: false, effects: [],
+      durability: 250, unbreakable: false, attackDamage: 4, attackSpeed: -2.4,
+      properties: defProps, enchantments: Gen.defaultToolEnchantments(defProps),
+      slot: 'helmet', armorMaterial: 'iron'
     };
     S.items.push(it);
     openCards[it._key] = true;
@@ -1526,6 +1775,7 @@
     var src = S.items[idx];
     var copy = JSON.parse(JSON.stringify(src));
     copy._key = nk();
+    normalizeItemForState(copy);
     copy.id = nextId(src.id + '_copy');
     copy.name = (src.name || src.id) + ' 副本';
     if (src.effects) src.effects.forEach(function (ef, i) { copy.effects[i]._key = nk(); });
@@ -1542,7 +1792,12 @@
     var topGrid = h('div', { class: 'grid3' },
       textField('物品 ID', it, 'id', { placeholder: 'ruby', hint: '小写字母/数字/下划线，全局唯一' }),
       textField('显示名称', it, 'name', { placeholder: '红宝石' }),
-      selectField('物品类别', it, 'kind', ITEM_KINDS, { onChange: function () { renderItems(); refreshStructure(); } }));
+      selectField('物品类别', it, 'kind', ITEM_KINDS, { onChange: function (v) {
+        it.kind = v;
+        if (v === 'tool') normalizeItemForState(it);
+        renderItems();
+        refreshStructure();
+      } }));
     body.appendChild(topGrid);
     var secondGrid = h('div', { class: 'grid2', style: 'margin-top:12px' });
     secondGrid.appendChild(texturePicker({
@@ -1595,17 +1850,16 @@
       renderFx();
     }
     if (kind === 'tool') {
-      body.appendChild(h('div', { class: 'subhead', text: '工具 / 武器属性' }));
-      body.appendChild(h('div', { class: 'grid4' },
-        selectField('工具类型', it, 'toolType', TOOL_TYPE_OPTS),
-        selectField('材质等级', it, 'material', TOOL_MAT_OPTS),
-        numField('攻击伤害（留空用默认）', it, 'attackDamage', { step: '0.5', placeholder: '按类型默认' }),
-        numField('攻击速度（留空用默认）', it, 'attackSpeed', { step: '0.1', placeholder: '按类型默认' })));
-      body.appendChild(h('div', { class: 'note', text: '攻击伤害 / 速度留空时使用该工具类型的原版默认值（剑 3 / -2.4，镐 1 / -2.8，斧 5 / -3.0，锹 1.5 / -3.0，锄 -2 / -3.0），数值为附加在材质基础值之上的部分。' }));
-      var tg = h('div', { class: 'grid2', style: 'margin-top:10px' },
-        selectField('稀有度', it, 'rarity', RARITY_OPTS),
-        h('div', { class: 'check-row no-pad', style: 'align-self:end;padding-bottom:6px' }, checkField('防火（不掉入岩浆）', it.fireproof, function (v) { it.fireproof = v; })));
-      body.appendChild(tg);
+      var toolMount = h('div');
+      body.appendChild(toolMount);
+      var paintTool = function () {
+        toolMount.replaceChildren();
+        toolMount.appendChild(buildToolEditor(it, function () {
+          paintTool();
+          refreshItemCardTags(it);
+        }));
+      };
+      paintTool();
     }
     if (kind === 'armor') {
       body.appendChild(h('div', { class: 'subhead', text: '盔甲属性' }));
@@ -1620,7 +1874,7 @@
     return card(it._key, {
       iconUpload: it.texture, glyph: String(it.name || '?').slice(0, 1),
       title: it.name || it.id, sub: (S.mod.id || 'mymod') + ':' + it.id,
-      tags: [['item', 'green'], [(ITEM_KINDS.filter(function (k) { return k.value === kind; })[0] || { label: kind }).label.split('（')[0], '']],
+      tags: itemCardTags(it),
       actions: [iconButton('复制', '复制物品', function () { duplicateItem(idx); }), iconButton('删除', '删除物品', function () { deleteItem(idx); }, 'danger')],
       body: body
     });
@@ -3476,7 +3730,12 @@
       license: mod.license !== undefined ? mod.license : dm.mod.license,
       icon: mod.icon || null
     };
-    S.items = (restoreUploads(data.items) || []).map(function (x) { x._key = nk(); return x; });
+    var rawItems = restoreUploads(data.items) || [];
+    var toolDataMigrated = rawItems.some(function (x) {
+      if (!x || typeof x !== 'object' || (x.kind || 'basic') !== 'tool') return false;
+      return x.toolType !== undefined || x.material !== undefined || !Array.isArray(x.properties) || !Array.isArray(x.enchantments);
+    });
+    S.items = rawItems.map(function (x) { x._key = nk(); return normalizeItemForState(x); });
     S.blocks = (restoreUploads(data.blocks) || []).map(function (x) { x._key = nk(); return x; });
     S.recipes = (restoreUploads(data.recipes) || []).map(function (x) { x._key = nk(); return x; });
     S.mobs = (restoreUploads(data.mobs) || []).map(function (x) { x._key = nk(); return x; });
@@ -3503,6 +3762,7 @@
     S.customModels = (restoreUploads(data.customModels) || []).map(function (x) { x._key = nk(); return x; });
     lastNs = data.lastNs || S.mod.id || 'mymod';
     lastAutoPkg = data.lastAutoPkg !== undefined ? data.lastAutoPkg : ('com.example.' + sanitizeId(S.mod.id || 'mymod'));
+    return toolDataMigrated;
   }
   function revokeStateUrls() {
     var urls = {};
@@ -4122,7 +4382,7 @@
       }
       try {
         resetState();
-        applyStateData(rec.data);
+        var toolDataMigrated = applyStateData(rec.data);
         currentUid = rec.uid;
         currentCreatedAt = rec.createdAt || rec.updatedAt || Date.now();
         lastSavedAt = rec.updatedAt || 0;
@@ -4137,6 +4397,7 @@
         var lastView = (opts.initialView && sectionEls[opts.initialView]) ? opts.initialView : (rec.lastView || 'items');
         showView(sectionEls[lastView] ? lastView : 'items');
         projectSummaries.forEach(function (s) { s._last = (s.uid === uid); });
+        if (toolDataMigrated) saveCurrentProject({ silent: true });
         if (opts.toast !== false) toast('已打开模组「' + (S.mod.name || S.mod.id || '未命名') + '」', 'gold');
       } catch (e) {
         loadingProject = false;
@@ -4787,7 +5048,7 @@
 
       S.items = [
         { _key: nk(), id: 'ruby', name: '红宝石', kind: 'basic', texture: tRuby, stackSize: 64, rarity: 'rare', fireproof: false },
-        { _key: nk(), id: 'ruby_sword', name: '红宝石剑', kind: 'tool', texture: tSword, toolType: 'sword', material: 'diamond', attackDamage: 4, attackSpeed: -2.2, rarity: 'rare', fireproof: false },
+        { _key: nk(), id: 'ruby_sword', name: '红宝石剑', kind: 'tool', texture: tSword, durability: 1561, unbreakable: false, attackDamage: 7, attackSpeed: -2.2, properties: [{ type: 'sword', sweep: true, tridentThrow: false }], enchantments: ['unbreaking', 'mending', 'sharpness', 'fire_aspect', 'looting', 'sweeping_edge'], rarity: 'rare', fireproof: false },
         { _key: nk(), id: 'ruby_apple', name: '红宝石苹果', kind: 'food', texture: tApple, stackSize: 16, nutrition: 8, saturation: 12.8, eatSeconds: 1.6, alwaysEat: true, rarity: 'epic', fireproof: false, effects: [{ effect: 'regeneration', duration: 5, amplifier: 1, probability: 1 }, { effect: 'absorption', duration: 60, amplifier: 0, probability: 1 }] },
         { _key: nk(), id: 'ruby_helmet', name: '红宝石头盔', kind: 'armor', texture: tHelmet, slot: 'helmet', armorMaterial: 'diamond', rarity: 'uncommon', fireproof: false }
       ];

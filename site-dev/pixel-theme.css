@@ -404,6 +404,20 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
 .dyn-row .row-del { align-self: flex-end; }
 .dyn-empty { color: var(--mc-dim); }
 
+/* tool / weapon editor */
+.opt-toggle { color: #e0d7c5; text-shadow: 1px 1px 0 rgba(0, 0, 0, .35); }
+.tool-ench-grid, .tool-prop-row {
+  background: var(--mc-deep);
+  border-color: var(--mc-line);
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, .45), inset -1px -1px 0 rgba(255, 255, 255, .07);
+}
+.tool-ench-title { color: var(--mc-dim); }
+.tool-ench-warn { color: var(--mc-gold); background: var(--mc-brown-2); border-color: var(--mc-line); }
+.tool-prop-name { color: var(--mc-gold); text-shadow: 1px 1px 0 #000; }
+.tool-prop-sub, .tool-prop-hint { color: var(--mc-dim); }
+.field.is-disabled .lbl { color: var(--mc-dim); }
+.is-disabled input { background: #17120e; }
+
 .sp-item {
   background: var(--mc-deep);
   border: 2px solid var(--mc-line);

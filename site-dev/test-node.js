@@ -25,8 +25,8 @@ function fullConfig() {
     items: [
       { id: 'ruby', name: 'Ruby', kind: 'basic', texture: png(), stackSize: 32, rarity: 'rare', fireproof: true },
       { id: 'ruby_apple', name: 'Ruby Apple', kind: 'food', texture: png(), stackSize: 16, nutrition: 8, saturation: 12.8, eatSeconds: 1.6, alwaysEat: true, rarity: 'epic', effects: [{ effect: 'regeneration', duration: 5, amplifier: 1, probability: 1 }, { effect: 'absorption', duration: 120, amplifier: 0, probability: 0.5 }] },
-      { id: 'ruby_sword', name: 'Ruby Sword', kind: 'tool', texture: png(), toolType: 'sword', material: 'diamond', attackDamage: 4.0, attackSpeed: -2.2, rarity: 'rare' },
-      { id: 'ruby_pickaxe', name: 'Ruby Pickaxe', kind: 'tool', texture: png(), toolType: 'pickaxe', material: 'netherite', attackDamage: 2.0, attackSpeed: -2.8 },
+      { id: 'ruby_sword', name: 'Ruby Sword', kind: 'tool', texture: png(), durability: 1561, unbreakable: false, attackDamage: 7.0, attackSpeed: -2.2, properties: [{ type: 'sword', sweep: true, tridentThrow: false }], enchantments: ['unbreaking', 'mending', 'sharpness', 'fire_aspect', 'looting', 'sweeping_edge'], rarity: 'rare' },
+      { id: 'ruby_pickaxe', name: 'Ruby Pickaxe', kind: 'tool', texture: png(), durability: 2031, unbreakable: false, attackDamage: 6.0, attackSpeed: -2.8, properties: [{ type: 'pickaxe', harvestTier: 'netherite' }], enchantments: ['unbreaking', 'efficiency', 'silk_touch', 'fortune'] },
       { id: 'ruby_helmet', name: 'Ruby Helmet', kind: 'armor', texture: png(), slot: 'helmet', armorMaterial: 'diamond', rarity: 'uncommon', fireproof: true },
       { id: 'ruby_boots', name: 'Ruby Boots', kind: 'armor', texture: png(), slot: 'boots', armorMaterial: 'leather' },
     ],
@@ -129,6 +129,40 @@ function subsetConfig(kind) {
       { id: 'test_item', name: 'Test Item', kind: 'basic', texture: png() },
       { id: 'test_food', name: 'Test Food', kind: 'food', texture: png() },
       { id: 'test_axe', name: 'Test Axe', kind: 'tool', texture: png(), toolType: 'axe', material: 'stone' },
+    ];
+  } else if (kind === 'tool') {
+    base.items = [
+      { id: 'combo_blade', name: 'Combo Blade', kind: 'tool', texture: png(), durability: 800, unbreakable: false, attackDamage: 6.5, attackSpeed: -2.2,
+        properties: [
+          { type: 'sword', sweep: true, tridentThrow: false },
+          { type: 'pickaxe', harvestTier: 'iron' },
+          { type: 'axe', disableShield: true },
+          { type: 'shovel', flattenGrass: true },
+          { type: 'hoe', tillSoil: true }
+        ],
+        enchantments: ['unbreaking', 'mending', 'sharpness', 'looting', 'sweeping_edge', 'efficiency', 'silk_touch', 'fortune'] },
+      { id: 'storm_trident', name: 'Storm Trident', kind: 'tool', texture: png(), durability: 420, unbreakable: false, attackDamage: 5.0, attackSpeed: -2.6,
+        properties: [{ type: 'sword', sweep: false, tridentThrow: true }, { type: 'axe', disableShield: false }],
+        enchantments: ['loyalty', 'impaling', 'riptide', 'channeling', 'unbreaking'] },
+      { id: 'sea_trident', name: 'Sea Trident', kind: 'tool', texture: png(), durability: 360, unbreakable: false, attackDamage: 8.0, attackSpeed: -2.9,
+        properties: [{ type: 'sword', sweep: false, tridentThrow: true }],
+        enchantments: ['loyalty', 'impaling', 'unbreaking'] },
+      { id: 'plain_sword', name: 'Plain Sword', kind: 'tool', texture: png(), durability: 250, unbreakable: true, attackDamage: 4.0, attackSpeed: -2.4,
+        properties: [{ type: 'sword', sweep: true, tridentThrow: false }], enchantments: ['sharpness', 'sweeping_edge'] },
+      { id: 'open_pick', name: 'Open Pick', kind: 'tool', texture: png(), durability: 300, unbreakable: false, attackDamage: 2.0, attackSpeed: -2.8,
+        properties: [
+          { type: 'pickaxe', harvestTier: 'wood' },
+          { type: 'axe', disableShield: false },
+          { type: 'shovel', flattenGrass: false },
+          { type: 'hoe', tillSoil: false }
+        ],
+        enchantments: ['efficiency', 'unbreaking'] },
+      { id: 'war_spear', name: 'War Spear', kind: 'tool', texture: png(), durability: 500, unbreakable: false, attackDamage: 7.0, attackSpeed: -2.5,
+        properties: [{ type: 'spear' }], enchantments: ['lunge', 'sharpness', 'knockback', 'fire_aspect', 'looting', 'unbreaking', 'mending'] },
+      { id: 'tower_shield', name: 'Tower Shield', kind: 'tool', texture: png(), durability: 336, unbreakable: false, attackDamage: 0.0, attackSpeed: -3.0,
+        properties: [{ type: 'shield' }], enchantments: ['unbreaking', 'mending', 'vanishing_curse'] },
+      { id: 'ruby_shears', name: 'Ruby Shears', kind: 'tool', texture: png(), durability: 238, unbreakable: false, attackDamage: 2.0, attackSpeed: -3.0,
+        properties: [{ type: 'shears' }], enchantments: ['efficiency', 'silk_touch', 'unbreaking', 'mending', 'vanishing_curse'] }
     ];
   } else if (kind === 'block') {
     base.blocks = [
