@@ -185,6 +185,9 @@
     var v = c && c.burnSpeed !== undefined && c.burnSpeed !== null && c.burnSpeed !== '' ? Number(c.burnSpeed) : 1;
     return isFinite(v) && v > 0 ? v : 1;
   }
+  function crafterInheritsVanilla(c) {
+    return !!(c && c.inheritVanilla);
+  }
   function stationRecipeIngredient(r) {
     if (!r) return '';
     if (typeof r.ingredient === 'string' && r.ingredient.trim()) return r.ingredient.trim();
@@ -2694,6 +2697,7 @@
       var gy = Math.max(8, Math.round(isFinite(gyRaw) ? gyRaw : 17));
       var rx = Math.max(8, Math.round(isFinite(rxRaw) ? rxRaw : 124));
       var ry = Math.max(8, Math.round(isFinite(ryRaw) ? ryRaw : 35));
+      var inheritVanilla = crafterInheritsVanilla(c);
       var stRecipes = recipes.filter(function (r) { return r.type === 'station' && String(r.station || '').trim() === c.id; });
       var resArr = stRecipes.map(function (r) { return javaStr(r.result.id); }).join(', ');
       var cntArr = stRecipes.map(function (r) { return String(clamp(ji(r.result.count, 1), 1, 64)); }).join(', ');
@@ -2839,8 +2843,13 @@
 
       add('src/main/java/' + pkgPath + '/' + cmenu + '.java',
         'package ' + pkg + ';\n\n' +
+        'import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;\n' +
+        'import java.util.ArrayList;\n' +
+        'import java.util.List;\n' +
         'import net.minecraft.core.registries.BuiltInRegistries;\n' +
         'import net.minecraft.resources.Identifier;\n' +
+        'import net.minecraft.server.level.ServerLevel;\n' +
+        'import net.minecraft.util.Prediction;\n' +
         'import net.minecraft.world.Container;\n' +
         'import net.minecraft.world.SimpleContainer;\n' +
         'import net.minecraft.world.entity.player.Inventory;\n' +
@@ -2850,12 +2859,16 @@
         'import net.minecraft.world.inventory.Slot;\n' +
         'import net.minecraft.world.item.Item;\n' +
         'import net.minecraft.world.item.ItemStack;\n' +
-        'import net.minecraft.world.item.Items;\n\n' +
+        'import net.minecraft.world.item.ItemStackTemplate;\n' +
+        'import net.minecraft.world.item.Items;\n' +
+        'import net.minecraft.world.item.crafting.CraftingInput;\n' +
+        'import net.minecraft.world.item.crafting.RecipeType;\n\n' +
         'public class ' + cmenu + ' extends AbstractContainerMenu {\n' +
         '    public static final int COLS = ' + cols + ';\n' +
         '    public static final int ROWS = ' + rows + ';\n' +
         '    public static final int GRID_COUNT = COLS * ROWS;\n' +
         '    public static final int RESULT_INDEX = GRID_COUNT;\n' +
+        '    private static final boolean INHERIT_VANILLA = ' + (inheritVanilla ? 'true' : 'false') + ';\n' +
         '    private static final int GRID_X = ' + gx + ';\n' +
         '    private static final int GRID_Y = ' + gy + ';\n' +
         '    private static final int GRID_STEP = ' + gridStep + ';\n' +
@@ -2868,7 +2881,10 @@
         '    private final Container container;\n' +
         '    private final ContainerLevelAccess access;\n' +
         '    private final SimpleContainer resultContainer = new SimpleContainer(1);\n' +
-        '    private final boolean serverSide;\n\n' +
+        '    private final boolean serverSide;\n' +
+        '    private final ItemStack[] cachedGrid = new ItemStack[GRID_COUNT];\n' +
+        '    private ItemStack cachedResult = ItemStack.EMPTY;\n' +
+        '    private boolean cacheValid;\n\n' +
         '    public ' + cmenu + '(int syncId, Inventory inventory) {\n' +
         '        this(syncId, inventory, new SimpleContainer(GRID_COUNT), ContainerLevelAccess.NULL);\n' +
         '    }\n\n' +
@@ -2966,7 +2982,41 @@
         '        if (!this.serverSide) {\n' +
         '            return;\n' +
         '        }\n' +
-        '        this.resultContainer.setItem(0, this.findResult());\n' +
+        '        if (!this.cacheValid || !this.sameAsCachedGrid()) {\n' +
+        '            this.captureGrid();\n' +
+        '            this.cachedResult = this.findResult();\n' +
+        '            this.cacheValid = true;\n' +
+        '        }\n' +
+        '        ItemStack current = this.resultContainer.getItem(0);\n' +
+        '        if (current.isEmpty() && this.cachedResult.isEmpty()) {\n' +
+        '            return;\n' +
+        '        }\n' +
+        '        if (current.getCount() != this.cachedResult.getCount() || !ItemStack.isSameItemSameComponents(current, this.cachedResult)) {\n' +
+        '            this.resultContainer.setItem(0, this.cachedResult.copy());\n' +
+        '        }\n' +
+        '    }\n\n' +
+        '    private boolean sameAsCachedGrid() {\n' +
+        '        for (int i = 0; i < GRID_COUNT; i++) {\n' +
+        '            ItemStack current = this.container.getItem(i);\n' +
+        '            ItemStack cached = this.cachedGrid[i];\n' +
+        '            boolean currentEmpty = current.isEmpty();\n' +
+        '            boolean cachedEmpty = cached == null || cached.isEmpty();\n' +
+        '            if (currentEmpty && cachedEmpty) {\n' +
+        '                continue;\n' +
+        '            }\n' +
+        '            if (currentEmpty != cachedEmpty) {\n' +
+        '                return false;\n' +
+        '            }\n' +
+        '            if (current.getCount() != cached.getCount() || !ItemStack.isSameItemSameComponents(current, cached)) {\n' +
+        '                return false;\n' +
+        '            }\n' +
+        '        }\n' +
+        '        return true;\n' +
+        '    }\n\n' +
+        '    private void captureGrid() {\n' +
+        '        for (int i = 0; i < GRID_COUNT; i++) {\n' +
+        '            this.cachedGrid[i] = this.container.getItem(i).copy();\n' +
+        '        }\n' +
         '    }\n\n' +
         '    private ItemStack findResult() {\n' +
         '        for (int recipe = 0; recipe < CRAFT_RESULTS.length; recipe++) {\n' +
@@ -2987,7 +3037,35 @@
         '                }\n' +
         '            }\n' +
         '        }\n' +
-        '        return ItemStack.EMPTY;\n' +
+        '        if (!INHERIT_VANILLA) {\n' +
+        '            return ItemStack.EMPTY;\n' +
+        '        }\n' +
+        '        return this.findVanillaResult();\n' +
+        '    }\n\n' +
+        '    private ItemStack findVanillaResult() {\n' +
+        '        if (!this.serverSide) {\n' +
+        '            return ItemStack.EMPTY;\n' +
+        '        }\n' +
+        '        return this.access.evaluate((level, pos) -> {\n' +
+        '            if (!(level instanceof ServerLevel serverLevel)) {\n' +
+        '                return ItemStack.EMPTY;\n' +
+        '            }\n' +
+        '            List<ItemStack> items = new ArrayList<>(GRID_COUNT);\n' +
+        '            for (int i = 0; i < GRID_COUNT; i++) {\n' +
+        '                items.add(this.container.getItem(i));\n' +
+        '            }\n' +
+        '            CraftingInput input = CraftingInput.of(COLS, ROWS, items);\n' +
+        '            if (input.isEmpty()) {\n' +
+        '                return ItemStack.EMPTY;\n' +
+        '            }\n' +
+        '            return serverLevel.recipeAccess()\n' +
+        '                .getRecipeFor(RecipeType.CRAFTING, input, serverLevel)\n' +
+        '                .map(holder -> {\n' +
+        '                    ItemStack result = holder.value().assemble(input);\n' +
+        '                    return result.isItemEnabled(serverLevel.enabledFeatures()) ? result : ItemStack.EMPTY;\n' +
+        '                })\n' +
+        '                .orElse(ItemStack.EMPTY);\n' +
+        '        }, ItemStack.EMPTY);\n' +
         '    }\n\n' +
         '    private boolean matchesAt(int recipe, String[] pattern, int originCol, int originRow) {\n' +
         '        int height = pattern.length;\n' +
@@ -3031,10 +3109,25 @@
         '        }\n' +
         '        return null;\n' +
         '    }\n\n' +
-        '    private void consumeIngredients() {\n' +
+        '    private void consumeIngredients(Player player) {\n' +
         '        for (int i = 0; i < GRID_COUNT; i++) {\n' +
-        '            if (!this.container.getItem(i).isEmpty()) {\n' +
-        '                this.container.removeItem(i, 1);\n' +
+        '            ItemStack stack = this.container.getItem(i);\n' +
+        '            if (stack.isEmpty()) {\n' +
+        '                continue;\n' +
+        '            }\n' +
+        '            ItemStackTemplate remainder = this.serverSide ? stack.getItem().getCraftingRemainder() : null;\n' +
+        '            this.container.removeItem(i, 1);\n' +
+        '            if (remainder != null) {\n' +
+        '                ItemStack extra = remainder.create();\n' +
+        '                ItemStack left = this.container.getItem(i);\n' +
+        '                if (left.isEmpty()) {\n' +
+        '                    this.container.setItem(i, extra);\n' +
+        '                } else if (ItemStack.isSameItemSameComponents(left, extra) && left.getCount() + extra.getCount() <= this.container.getMaxStackSize(left)) {\n' +
+        '                    left.grow(extra.getCount());\n' +
+        '                    this.container.setChanged();\n' +
+        '                } else {\n' +
+        '                    player.getInventory().placeItemBackInInventory(extra, Prediction.PREDICTED);\n' +
+        '                }\n' +
         '            }\n' +
         '        }\n' +
         '        this.container.setChanged();\n' +
@@ -3098,7 +3191,7 @@
         '        @Override\n' +
         '        public void onTake(Player player, ItemStack stack) {\n' +
         '            super.onTake(player, stack);\n' +
-        '            ' + cmenu + '.this.consumeIngredients();\n' +
+        '            ' + cmenu + '.this.consumeIngredients(player);\n' +
         '        }\n' +
         '    }\n' +
         '}\n');
@@ -3113,6 +3206,7 @@
       var fbe = fpcl + 'FurnaceBlockEntity';
       var fmenu = fpcl + 'FurnaceMenu';
       var burnSpeed = clamp(crafterBurnSpeed(c), 0.1, 20);
+      var inheritVanilla = crafterInheritsVanilla(c);
       var fRecipes = recipes.filter(function (r) { return r.type === 'station' && String(r.station || '').trim() === c.id; });
       var inArr = fRecipes.map(function (r) { return javaStr(stationRecipeIngredient(r)); }).join(', ');
       var outArr = fRecipes.map(function (r) { return javaStr((r.result || {}).id || 'minecraft:air'); }).join(', ');
@@ -3210,6 +3304,10 @@
         'import net.minecraft.world.item.ItemStackTemplate;',
         'import net.minecraft.world.item.Items;',
         'import net.minecraft.world.item.component.CookingFuel;',
+        'import net.minecraft.world.item.crafting.RecipeManager;',
+        'import net.minecraft.world.item.crafting.RecipeType;',
+        'import net.minecraft.world.item.crafting.SingleRecipeInput;',
+        'import net.minecraft.world.item.crafting.SmeltingRecipe;',
         'import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;',
         'import net.minecraft.world.level.block.state.BlockState;',
         'import net.minecraft.world.level.storage.ValueInput;',
@@ -3223,6 +3321,7 @@
         '    public static final int SLOT_RESULT = 2;',
         '    public static final int SLOT_COUNT = 3;',
         '    public static final float BURN_SPEED = ' + jf(burnSpeed) + ';',
+        '    public static final boolean INHERIT_VANILLA = ' + (inheritVanilla ? 'true' : 'false') + ';',
         '    private static final int BASE_COOK_TIME = 200;',
         '    private static final String[] RECIPE_INPUTS = new String[] { ' + inArr + ' };',
         '    private static final String[] RECIPE_OUTPUTS = new String[] { ' + outArr + ' };',
@@ -3233,7 +3332,9 @@
         '    private int litTotalTime;',
         '    private int cookingProgress;',
         '    private int cookingTotalTime;',
+        '    private int cookingBaseTime = BASE_COOK_TIME;',
         '    private float fuelSpeedMultiplier = 1.0F;',
+        '    private final RecipeManager.CachedCheck<SingleRecipeInput, SmeltingRecipe> vanillaCheck = RecipeManager.createCheck(RecipeType.SMELTING);',
         '    private final ContainerData dataAccess = new ContainerData() {',
         '        @Override',
         '        public int get(int index) {',
@@ -3294,6 +3395,7 @@
         '        ContainerHelper.loadAllItems(input, this.items);',
         '        this.cookingProgress = input.getIntOr("cooking_time_spent", 0);',
         '        this.cookingTotalTime = input.getIntOr("cooking_total_time", 0);',
+        '        this.cookingBaseTime = input.getIntOr("cooking_base_time", BASE_COOK_TIME);',
         '        this.litTimeRemaining = input.getIntOr("lit_time_remaining", 0);',
         '        this.litTotalTime = input.getIntOr("lit_total_time", 0);',
         '        this.fuelSpeedMultiplier = input.getFloatOr("speed_multiplier", 1.0F);',
@@ -3304,6 +3406,7 @@
         '        super.saveAdditional(output);',
         '        output.putInt("cooking_time_spent", this.cookingProgress);',
         '        output.putInt("cooking_total_time", this.cookingTotalTime);',
+        '        output.putInt("cooking_base_time", this.cookingBaseTime);',
         '        output.putInt("lit_time_remaining", this.litTimeRemaining);',
         '        output.putInt("lit_total_time", this.litTotalTime);',
         '        output.putFloat("speed_multiplier", this.fuelSpeedMultiplier);',
@@ -3316,6 +3419,7 @@
         '        boolean sameInput = slot == SLOT_INPUT && !stack.isEmpty() && ItemStack.isSameItemSameComponents(previous, stack);',
         '        super.setItem(slot, stack);',
         '        if (slot == SLOT_INPUT && !sameInput && this.level instanceof ServerLevel) {',
+        '            this.cookingBaseTime = BASE_COOK_TIME;',
         '            this.cookingTotalTime = this.currentCookTime();',
         '            this.cookingProgress = 0;',
         '            this.setChanged();',
@@ -3373,12 +3477,38 @@
         '        return new ItemStack(item, Math.max(1, RECIPE_COUNTS[recipe]));',
         '    }',
         '',
+        '    private CookingMatch findMatch(ServerLevel level, ItemStack input) {',
+        '        int custom = findRecipeIndex(input);',
+        '        if (custom >= 0) {',
+        '            ItemStack customResult = resultFor(custom);',
+        '            if (!customResult.isEmpty()) {',
+        '                return new CookingMatch(customResult, BASE_COOK_TIME, false);',
+        '            }',
+        '        }',
+        '        if (!INHERIT_VANILLA) {',
+        '            return null;',
+        '        }',
+        '        SingleRecipeInput single = new SingleRecipeInput(input);',
+        '        SmeltingRecipe recipe = this.vanillaCheck.getRecipeFor(single, level).map(holder -> holder.value()).orElse(null);',
+        '        if (recipe == null) {',
+        '            return null;',
+        '        }',
+        '        ItemStack result = recipe.assemble(single);',
+        '        if (result.isEmpty() || !result.isItemEnabled(level.enabledFeatures())) {',
+        '            return null;',
+        '        }',
+        '        return new CookingMatch(result, Math.max(1, recipe.cookingTime()), true);',
+        '    }',
+        '',
+        '    private record CookingMatch(ItemStack result, int baseCookTime, boolean vanilla) {',
+        '    }',
+        '',
         '    private int currentCookTime() {',
         '        float speed = BURN_SPEED * (this.fuelSpeedMultiplier > 0.0F ? this.fuelSpeedMultiplier : 1.0F);',
         '        if (speed <= 0.0F) {',
         '            speed = BURN_SPEED;',
         '        }',
-        '        return Math.max(1, (int) Math.ceil((double) BASE_COOK_TIME / (double) speed));',
+        '        return Math.max(1, (int) Math.ceil((double) Math.max(1, this.cookingBaseTime) / (double) speed));',
         '    }',
         '',
         '    private int fuelBurnDuration(ServerLevel level, ItemStack fuel) {',
@@ -3428,14 +3558,22 @@
         '        this.items.set(SLOT_FUEL, newFuel);',
         '    }',
         '',
-        '    private void finishRecipe(ItemStack result) {',
+        '    private void finishRecipe(CookingMatch match) {',
+        '        ItemStack result = match.result();',
         '        ItemStack output = this.items.get(SLOT_RESULT);',
         '        if (output.isEmpty()) {',
         '            this.items.set(SLOT_RESULT, result.copy());',
         '        } else if (ItemStack.isSameItemSameComponents(output, result)) {',
         '            output.grow(result.getCount());',
         '        }',
-        '        this.items.get(SLOT_INPUT).shrink(1);',
+        '        ItemStack input = this.items.get(SLOT_INPUT);',
+        '        if (match.vanilla() && input.is(Items.WET_SPONGE)) {',
+        '            ItemStack fuel = this.items.get(SLOT_FUEL);',
+        '            if (fuel.is(Items.BUCKET)) {',
+        '                this.items.set(SLOT_FUEL, new ItemStack(Items.WATER_BUCKET));',
+        '            }',
+        '        }',
+        '        input.shrink(1);',
         '    }',
         '',
         '    public static void serverTick(ServerLevel level, BlockPos pos, BlockState state, ' + fbe + ' furnace) {',
@@ -3455,42 +3593,46 @@
         '        boolean hasFuel = !fuel.isEmpty();',
         '        if (lit || (hasFuel && hasInput)) {',
         '            if (hasInput) {',
-        '                int recipe = findRecipeIndex(input);',
-        '                if (recipe >= 0) {',
-        '                    ItemStack result = resultFor(recipe);',
-        '                    if (!result.isEmpty() && furnace.canBurn(result)) {',
-        '                        if (!lit) {',
-        '                            int burn = furnace.fuelBurnDuration(level, fuel);',
-        '                            float speed = furnace.fuelSpeed(level, fuel);',
-        '                            furnace.litTimeRemaining = burn;',
-        '                            furnace.litTotalTime = burn;',
-        '                            furnace.fuelSpeedMultiplier = speed;',
-        '                            if (burn > 0) {',
-        '                                if (furnace.cookingTotalTime > 0 && furnace.cookingProgress < furnace.cookingTotalTime) {',
-        '                                    float ratio = (float) furnace.cookingProgress / (float) furnace.cookingTotalTime;',
-        '                                    furnace.cookingTotalTime = furnace.currentCookTime();',
-        '                                    furnace.cookingProgress = (int) Math.ceil((double) (ratio * (float) furnace.cookingTotalTime));',
-        '                                } else {',
-        '                                    furnace.cookingTotalTime = furnace.currentCookTime();',
-        '                                }',
-        '                                furnace.consumeFuel(level, pos);',
-        '                                lit = true;',
-        '                                changed = true;',
-        '                            }',
+        '                CookingMatch match = furnace.findMatch(level, input);',
+        '                if (match != null && furnace.canBurn(match.result())) {',
+        '                    if (furnace.cookingBaseTime != match.baseCookTime()) {',
+        '                        float ratio = furnace.cookingProgress > 0 && furnace.cookingTotalTime > 0 ? (float) furnace.cookingProgress / (float) furnace.cookingTotalTime : 0.0F;',
+        '                        furnace.cookingBaseTime = match.baseCookTime();',
+        '                        furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                        if (ratio > 0.0F) {',
+        '                            furnace.cookingProgress = Math.min(furnace.cookingTotalTime, (int) Math.ceil((double) (ratio * (float) furnace.cookingTotalTime)));',
         '                        }',
-        '                        if (lit) {',
-        '                            if (furnace.cookingTotalTime <= 0) {',
+        '                        changed = true;',
+        '                    }',
+        '                    if (!lit) {',
+        '                        int burn = furnace.fuelBurnDuration(level, fuel);',
+        '                        float speed = furnace.fuelSpeed(level, fuel);',
+        '                        furnace.litTimeRemaining = burn;',
+        '                        furnace.litTotalTime = burn;',
+        '                        furnace.fuelSpeedMultiplier = speed;',
+        '                        if (burn > 0) {',
+        '                            if (furnace.cookingTotalTime > 0 && furnace.cookingProgress > 0 && furnace.cookingProgress < furnace.cookingTotalTime) {',
+        '                                float ratio = (float) furnace.cookingProgress / (float) furnace.cookingTotalTime;',
+        '                                furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                                furnace.cookingProgress = (int) Math.ceil((double) (ratio * (float) furnace.cookingTotalTime));',
+        '                            } else {',
         '                                furnace.cookingTotalTime = furnace.currentCookTime();',
         '                            }',
-        '                            furnace.cookingProgress++;',
-        '                            if (furnace.cookingProgress >= furnace.cookingTotalTime) {',
-        '                                furnace.cookingProgress = 0;',
-        '                                furnace.cookingTotalTime = furnace.currentCookTime();',
-        '                                furnace.finishRecipe(result);',
-        '                                changed = true;',
-        '                            }',
-        '                        } else {',
+        '                            furnace.consumeFuel(level, pos);',
+        '                            lit = true;',
+        '                            changed = true;',
+        '                        }',
+        '                    }',
+        '                    if (lit) {',
+        '                        if (furnace.cookingTotalTime <= 0) {',
+        '                            furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                        }',
+        '                        furnace.cookingProgress++;',
+        '                        if (furnace.cookingProgress >= furnace.cookingTotalTime) {',
         '                            furnace.cookingProgress = 0;',
+        '                            furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                            furnace.finishRecipe(match);',
+        '                            changed = true;',
         '                        }',
         '                    } else {',
         '                        furnace.cookingProgress = 0;',
@@ -3536,6 +3678,7 @@
         'import net.minecraft.world.inventory.Slot;',
         'import net.minecraft.world.item.ItemStack;',
         'import net.minecraft.world.item.Items;',
+        'import net.minecraft.world.item.crafting.RecipePropertySet;',
         '',
         'public class ' + fmenu + ' extends AbstractContainerMenu {',
         '    public static final int SLOT_INPUT = 0;',
@@ -3592,6 +3735,16 @@
         '        return stack.has(DataComponents.COOKING_FUEL);',
         '    }',
         '',
+        '    private boolean canSmelt(ItemStack stack) {',
+        '        if (' + fbe + '.isRecipeInput(stack)) {',
+        '            return true;',
+        '        }',
+        '        if (!' + fbe + '.INHERIT_VANILLA) {',
+        '            return false;',
+        '        }',
+        '        return this.access.evaluate((level, pos) -> level.recipeAccess().propertySet(RecipePropertySet.FURNACE_INPUT).test(stack), false);',
+        '    }',
+        '',
         '    @Override',
         '    public ItemStack quickMoveStack(Player player, int index) {',
         '        if (index < 0 || index >= this.slots.size()) {',
@@ -3612,7 +3765,7 @@
         '            if (!this.moveItemStackTo(stack, 3, 39, false)) {',
         '                return ItemStack.EMPTY;',
         '            }',
-        '        } else if (' + fbe + '.isRecipeInput(stack)) {',
+        '        } else if (this.canSmelt(stack)) {',
         '            if (!this.moveItemStackTo(stack, SLOT_INPUT, SLOT_INPUT + 1, false)) {',
         '                return ItemStack.EMPTY;',
         '            }',
