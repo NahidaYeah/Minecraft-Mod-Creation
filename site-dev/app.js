@@ -162,6 +162,10 @@
   ];
   var RECIPE_TYPE_LABEL = {};
   RECIPE_TYPES.forEach(function (t) { RECIPE_TYPE_LABEL[t.value] = t.label; });
+  var CRAFTER_KIND_OPTS = [
+    { value: 'crafting', label: '合成台（工作台网格）' },
+    { value: 'furnace', label: '熔炉（烧制 + 燃料）' }
+  ];
 
   var VANILLA_ITEMS = {
     'minecraft:stick': '木棍', 'minecraft:iron_ingot': '铁锭', 'minecraft:gold_ingot': '金锭', 'minecraft:diamond': '钻石', 'minecraft:emerald': '绿宝石',
@@ -1159,7 +1163,18 @@
     for (var i = 0; i < list.length; i++) if (String(list[i].id || '').trim() === String(id || '').trim()) return list[i];
     return null;
   }
+  function crafterKind(c) {
+    return c && c.kind === 'furnace' ? 'furnace' : 'crafting';
+  }
+  function crafterKindLabel(c) {
+    return crafterKind(c) === 'furnace' ? '熔炉' : '合成台';
+  }
+  function crafterBurnSpeed(c) {
+    var v = c && c.burnSpeed !== undefined && c.burnSpeed !== null && c.burnSpeed !== '' ? Number(c.burnSpeed) : 1;
+    return isFinite(v) && v > 0 ? v : 1;
+  }
   function crafterDims(c) {
+    if (crafterKind(c) === 'furnace') return { cols: 1, rows: 1 };
     return { cols: Math.max(1, Math.min(6, Math.round(numOr(c && c.cols, 3)))), rows: Math.max(1, Math.min(5, Math.round(numOr(c && c.rows, 3)))) };
   }
   var RECIPE_SINGLE_TYPES = { crafting_shapeless: 1, smelting: 1, blasting: 1, smoking: 1, stonecutting: 1 };
@@ -1385,11 +1400,17 @@
           o.pattern = d.pattern; o.key = d.key;
         } else if (r.type === 'station') {
           var stKey = 'station:' + String(r.station || '').trim();
-          var dims = recipeGridDims(r, stKey);
-          var ds = deriveShapedN(ensureRecipeGrid(r, stKey), dims.cols, dims.rows);
+          var stCells = ensureRecipeGrid(r, stKey);
+          var stCrafter = findCrafter(r.station);
           o.type = 'station';
           o.station = String(r.station || '').trim();
-          o.pattern = ds.pattern; o.key = ds.key;
+          if (crafterKind(stCrafter) === 'furnace') {
+            o.ingredient = String(stCells[0] || '').trim();
+          } else {
+            var dims = recipeGridDims(r, stKey);
+            var ds = deriveShapedN(stCells, dims.cols, dims.rows);
+            o.pattern = ds.pattern; o.key = ds.key;
+          }
         } else if (r.type === 'crafting_shapeless') {
           o.ingredients = ensureRecipeGrid(r, 'crafting_shapeless').map(function (s) { return String(s || '').trim(); }).filter(Boolean);
         } else if (r.type === 'stonecutting') {
@@ -1452,13 +1473,16 @@
       } : null,
       crafters: (S.crafters || []).map(function (c) {
         var cd = crafterDims(c);
+        var kind = crafterKind(c);
+        var burnRaw = c.burnSpeed === undefined || c.burnSpeed === null || c.burnSpeed === '' ? 1 : Number(c.burnSpeed);
         return {
-          id: String(c.id || '').trim(), name: c.name || '', texture: c.texture ? c.texture.bytes : null,
+          id: String(c.id || '').trim(), name: c.name || '', kind: kind, texture: c.texture ? c.texture.bytes : null,
           faceTextures: uploadBytesMap(c.faceTextures),
           cols: cd.cols, rows: cd.rows,
           gridX: Math.round(numOr(c.gridX, 30)), gridY: Math.round(numOr(c.gridY, 17)),
           resultX: Math.round(numOr(c.resultX, 124)), resultY: Math.round(numOr(c.resultY, 35)),
-          hardness: numOr(c.hardness, 2.5), resistance: numOr(c.resistance, 2.5), sound: c.sound || 'wood'
+          burnSpeed: kind === 'furnace' ? (isFinite(burnRaw) ? burnRaw : 0) : undefined,
+          hardness: numOr(c.hardness, 2.5), resistance: numOr(c.resistance, 2.5), sound: c.sound || (kind === 'furnace' ? 'stone' : 'wood')
         };
       }),
       rituals: (S.rituals || []).map(function (rt) {
@@ -2134,7 +2158,7 @@
     if (!recipeListEl) return;
     recipeListEl.replaceChildren();
     if (!S.recipes.length) {
-      recipeListEl.appendChild(emptyState('还没有配方。支持有序合成（3×3 网格）、自定义合成台配方、无序合成、熔炼、高炉、烟熏炉、切石机，产物可为本模组或原版物品。', '+', '添加配方', function () { addRecipe(); }));
+      recipeListEl.appendChild(emptyState('还没有配方。支持有序合成（3×3 网格）、自定义合成台 / 熔炉配方、无序合成、熔炼、高炉、烟熏炉、切石机，产物可为本模组或原版物品。', '+', '添加配方', function () { addRecipe(); }));
     } else {
       S.recipes.forEach(function (r) { recipeListEl.appendChild(recipeCard(r)); });
     }
@@ -2161,12 +2185,13 @@
     var isShaped = r.type === 'crafting_shaped';
     var isStationReady = isStation && !!stationCrafter;
     var isMissingStation = isStation && !stationCrafter;
+    var isFurnaceStation = isStationReady && crafterKind(stationCrafter) === 'furnace';
     if (!isMissingStation) {
       ensureRecipeGrid(r, recipeInterfaceKey(r));
       syncRecipeLegacy(r);
     }
     var typeLabel = isStation
-      ? (stationCrafter ? '合成台 · ' + (stationCrafter.name || stationCrafter.id) : '自定义合成台')
+      ? (stationCrafter ? crafterKindLabel(stationCrafter) + ' · ' + (stationCrafter.name || stationCrafter.id) : '自定义功能方块')
       : (RECIPE_TYPE_LABEL[r.type] || r.type);
 
     var typeSelect = h('select', { class: 'recipe-type-select', title: '选择配方类型' });
@@ -2174,10 +2199,10 @@
       typeSelect.appendChild(h('option', { value: t.value, text: t.label }));
     });
     (S.crafters || []).forEach(function (c) {
-      typeSelect.appendChild(h('option', { value: 'station:' + (c.id || ''), text: '合成台 · ' + (c.name || c.id) }));
+      typeSelect.appendChild(h('option', { value: 'station:' + (c.id || ''), text: crafterKindLabel(c) + ' · ' + (c.name || c.id) }));
     });
     if (isStation && !stationCrafter) {
-      typeSelect.appendChild(h('option', { value: 'station:' + (r.station || ''), text: '合成台 · ' + (r.station || '未指定') + '（不可用）' }));
+      typeSelect.appendChild(h('option', { value: 'station:' + (r.station || ''), text: '自定义功能方块 · ' + (r.station || '未指定') + '（不可用）' }));
     }
     typeSelect.value = isStation ? ('station:' + (r.station || '')) : r.type;
     typeSelect.addEventListener('change', function () {
@@ -2207,7 +2232,7 @@
         typeSelect));
     body.appendChild(typeRow);
     if (isMissingStation) {
-      body.appendChild(h('div', { class: 'note', text: '此配方引用的自定义合成台已被删除或尚未选择，请在上方“配方类型”下拉框中选择一个自定义合成台来重新指定。' }));
+      body.appendChild(h('div', { class: 'note', text: '此配方引用的自定义合成台或熔炉已被删除或尚未选择，请在上方“配方类型”下拉框中选择一个自定义合成台或熔炉来重新指定。' }));
     }
 
     var paintResult = null;
@@ -2258,7 +2283,7 @@
         numField('经验值', r, 'experience', { min: 0, step: '0.1', placeholder: '0.7', hint: '取出产物时给予的经验' })));
     }
 
-    var gridEditor = isShaped || isStationReady;
+    var gridEditor = (isShaped || isStationReady) && !isFurnaceStation;
     var gridKey = recipeInterfaceKey(r);
     var dims = recipeGridDims(r, gridKey);
     var cols = dims.cols, rows = dims.rows;
@@ -2364,6 +2389,7 @@
       : r.type === 'smelting' ? '熔炼输入'
       : r.type === 'blasting' ? '高炉输入'
       : r.type === 'smoking' ? '烟熏炉输入'
+      : isFurnaceStation ? '熔炉输入'
       : '材料输入';
 
     searchPanel = recipeSearchPanel(r, {
@@ -2471,6 +2497,7 @@
 
     var headText;
     if (isShaped) headText = '合成网格（点击格子后在下方输入或搜索材料，右键清除；点击产物格可切换搜索填入目标）';
+    else if (isFurnaceStation) headText = '自定义熔炉配方（左侧放入 1 种原料，右侧设置产物与数量；点击产物格可切换编辑产物 ID）';
     else if (isStationReady) headText = '自定义合成台网格（' + cols + '×' + rows + '，点击格子后输入材料，右键清除；点击产物格可切换编辑产物 ID）';
     else headText = typeLabel + '配方（点击左侧材料格后在下方输入或搜索，右键清除；点击产物格可切换搜索填入目标）';
 
@@ -2481,7 +2508,12 @@
     body.appendChild(searchPanel.el);
     if (patternEl) body.appendChild(patternEl);
 
-    if (isStationReady) {
+    if (isFurnaceStation) {
+      var fsp = crafterBurnSpeed(stationCrafter);
+      var fticks = Math.max(1, Math.ceil(200 / fsp));
+      var fsecs = (fticks / 20).toFixed(2).replace(/\.?0+$/, '');
+      body.appendChild(h('div', { class: 'note', text: '该配方只在这座自定义熔炉「' + (stationCrafter.name || stationCrafter.id) + '」中生效：每份原料基础烧制 200 刻，按熔炉燃烧速度 ×' + fsp + ' 计算为 ' + fticks + ' 刻（约 ' + fsecs + ' 秒）；燃烧速度同时影响燃料消耗速度（燃料燃烧时间 ÷' + fsp + '），原版熔炉、高炉、烟熏炉不会识别此配方。' }));
+    } else if (isStationReady) {
       body.appendChild(h('div', { class: 'note', text: '该配方只在自定义合成台「' + (stationCrafter.name || stationCrafter.id) + '」中生效：图案会自动裁剪为最小矩形，并在 ' + cols + '×' + rows + ' 网格内任意位置匹配（其余格子必须为空）。斜杠命令和原版工作台不会识别此配方。' }));
     } else if (r.type === 'crafting_shapeless') {
       body.appendChild(h('div', { class: 'note', text: '无序合成只使用左侧材料格中的 1 种材料（顺序无关）；可在上方“物品 ID 查询”面板中搜索中文名 / 物品 ID 并填入材料格或产物格。' }));
@@ -2706,16 +2738,24 @@
   function newAltar() {
     return { id: nextId('altar'), name: '祭坛', texture: null, faceTextures: {}, requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 0, particle: 'happy_villager', activationSound: 'amethyst_chime', hardness: 3.5, resistance: 3.5, sound: 'stone' };
   }
-  function newCrafter() {
-    var id = nextId('gem_table');
-    return { _key: nk(), id: id, name: '新合成台', texture: null, faceTextures: {}, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' };
+  function newCrafter(kind) {
+    var isFurnace = kind === 'furnace';
+    var id = nextId(isFurnace ? 'gem_furnace' : 'gem_table');
+    return {
+      _key: nk(), kind: isFurnace ? 'furnace' : 'crafting', id: id, name: isFurnace ? '新熔炉' : '新合成台',
+      texture: null, faceTextures: {}, burnSpeed: 1,
+      cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35,
+      hardness: 2.5, resistance: 2.5, sound: isFurnace ? 'stone' : 'wood'
+    };
   }
   function normalizeCrafter(c) {
     if (!c._key) c._key = nk();
-    if (!c.name) c.name = '合成台';
-    if (!c.sound) c.sound = 'wood';
+    if (c.kind !== 'furnace') c.kind = 'crafting';
+    if (!c.name) c.name = c.kind === 'furnace' ? '熔炉' : '合成台';
+    if (!c.sound) c.sound = c.kind === 'furnace' ? 'stone' : 'wood';
     delete c.guiTexture;
     normalizeFaceTextures(c, 'faceTextures');
+    if (c.burnSpeed === undefined || c.burnSpeed === null || c.burnSpeed === '' || !isFinite(Number(c.burnSpeed))) c.burnSpeed = 1;
     if (c.cols === undefined || c.cols === '') c.cols = 3;
     if (c.rows === undefined || c.rows === '') c.rows = 3;
     if (c.gridX === undefined || c.gridX === '') c.gridX = 30;
@@ -2964,23 +3004,24 @@
       body: aBody
     }));
 
-    // crafters
+    // crafters (crafting tables + furnaces)
     var cfBody = h('div');
-    cfBody.appendChild(h('div', { class: 'note', text: '自定义合成台：一种带独立 GUI 的功能方块，可为每个合成台设置配方网格大小（1~6 列 × 1~5 行）与界面槽位坐标。添加后会立即出现在方块 / 物品图标库和“配方”页的类型按钮中，并可像其他方块一样被配方引用为材料。' }));
+    cfBody.appendChild(h('div', { class: 'note', text: '自定义功能方块：支持“合成台”（独立网格 GUI，可设置 1~6 列 × 1~5 行网格与槽位坐标）与“熔炉”（原版熔炉式输入 / 燃料 / 产物界面，可自定义燃烧速度）。添加后会立即出现在方块 / 物品图标库和“配方”页的类型按钮中，并可像其他方块一样被配方引用为材料。' }));
     var cfList = h('div');
     cfBody.appendChild(cfList);
     function paintCrafters() {
       cfList.replaceChildren();
       if (!S.crafters.length) {
-        cfList.appendChild(h('div', { class: 'dyn-empty', text: '尚未添加自定义合成台。点击下方按钮创建一个。' }));
+        cfList.appendChild(h('div', { class: 'dyn-empty', text: '尚未添加自定义功能方块。点击下方按钮创建一个合成台或熔炉。' }));
       }
       S.crafters.forEach(function (c, ci) {
         normalizeCrafter(c);
         var lastId = c.id;
+        var isFurnace = crafterKind(c) === 'furnace';
         var box = h('div', { class: 'sp-item' });
         box.appendChild(h('div', { class: 'sp-item-head' },
-          h('div', {}, h('b', { text: '合成台 #' + (ci + 1) + ' · ' + (c.name || c.id) }), h('span', { class: 'hint', text: '  ' + ns + ':' + c.id })),
-          h('button', { class: 'btn tiny danger row-del', type: 'button', text: '删除合成台', onclick: function () {
+          h('div', {}, h('b', { text: (isFurnace ? '熔炉 #' : '合成台 #') + (ci + 1) + ' · ' + (c.name || c.id) }), h('span', { class: 'hint', text: '  ' + ns + ':' + c.id })),
+          h('button', { class: 'btn tiny danger row-del', type: 'button', text: isFurnace ? '删除熔炉' : '删除合成台', onclick: function () {
             var removedId = c.id;
             S.crafters.splice(ci, 1);
             var reverted = 0;
@@ -2991,10 +3032,10 @@
               }
             });
             renderSpecial(); refreshStructure(); updateDatalists();
-            toast(reverted ? ('已删除合成台，' + reverted + ' 个引用它的配方已恢复为有序合成') : '已删除合成台');
+            toast(reverted ? ('已删除功能方块，' + reverted + ' 个引用它的配方已恢复为有序合成') : '已删除功能方块');
           } })));
-        box.appendChild(h('div', { class: 'grid3' },
-          textField('方块 ID', c, 'id', { placeholder: 'gem_table', hint: '同时作为方块 / 物品 / 界面标题 ID', onInput: function (v) {
+        box.appendChild(h('div', { class: 'grid4' },
+          textField('方块 ID', c, 'id', { placeholder: isFurnace ? 'gem_furnace' : 'gem_table', hint: '同时作为方块 / 物品 / 界面标题 ID', onInput: function (v) {
             var old = String(lastId || '').trim();
             if (old !== String(v || '').trim()) {
               S.recipes.forEach(function (r) {
@@ -3008,7 +3049,17 @@
               if (recipeListEl) renderRecipes();
             }
           } }),
-          textField('显示名称', c, 'name', { placeholder: '宝石合成台' }),
+          textField('显示名称', c, 'name', { placeholder: isFurnace ? '宝石熔炉' : '宝石合成台' }),
+          selectField('方块类型', c, 'kind', CRAFTER_KIND_OPTS, { tip: '合成台：独立网格 GUI + 多格专属配方；熔炉：原版熔炉式输入 / 燃料 / 产物界面 + 自定义燃烧速度。切换类型时已有配方会按新网格大小转换（切换为熔炉只保留左上角 1 格原料）。', onChange: function (v) {
+            var newKind = v === 'furnace' ? 'furnace' : 'crafting';
+            var oldDefault = c.name === '新合成台' || c.name === '新熔炉';
+            c.kind = newKind;
+            if (oldDefault) c.name = newKind === 'furnace' ? '新熔炉' : '新合成台';
+            if (c.burnSpeed === undefined || c.burnSpeed === null || c.burnSpeed === '') c.burnSpeed = 1;
+            normalizeCrafter(c);
+            syncCrafterRecipes(c);
+            renderSpecial(); refreshStructure(); updateDatalists();
+          } }),
           selectField('放置音效', c, 'sound', SOUND_OPTS)));
         var noteEl = h('div', { class: 'note' });
         var guiPreviewBox = h('div', { class: 'gui-preview-box' });
@@ -3022,6 +3073,10 @@
         function refreshGuiPreview() {
           if (guiPreviewUrl) { URL.revokeObjectURL(guiPreviewUrl); guiPreviewUrl = null; }
           guiPreviewBox.replaceChildren();
+          if (isFurnace) {
+            guiPreviewInfo.textContent = '熔炉使用原版熔炉界面：输入槽 (56,17)、燃料槽 (56,53)、产物槽 (116,35)，带火焰与烧制进度箭头动画。';
+            return;
+          }
           var lay = Gen.crafterLayout(c);
           var compactTip = lay.compact ? lay.rows + ' 行使用紧凑槽位（' + compactSlotText(lay) + '）；' : '';
           if (!Gen.isDefaultCrafterLayout(c)) {
@@ -3034,6 +3089,14 @@
           }
         }
         function refreshNote() {
+          if (isFurnace) {
+            var sp = crafterBurnSpeed(c);
+            var ticks = Math.max(1, Math.ceil(200 / sp));
+            var secs = (ticks / 20).toFixed(2).replace(/\.?0+$/, '');
+            var coal = Math.max(1, Math.ceil(1600 / sp));
+            noteEl.textContent = 'ID：' + ns + ':' + c.id + '；类型：熔炉；燃烧速度 ×' + sp + '：每份基础烧制 200 刻 → ' + ticks + ' 刻（约 ' + secs + ' 秒），燃料燃烧时间 ÷' + sp + '（如煤炭 1600 → ' + coal + ' 刻，约 ' + Math.max(1, Math.floor(coal / ticks)) + ' 份/个）。使用原版熔炉界面：输入槽 (56,17)、燃料槽 (56,53)、产物槽 (116,35)。';
+            return;
+          }
           var dims = crafterDims(c);
           var lay = Gen.crafterLayout(c);
           var step = lay.step;
@@ -3044,16 +3107,23 @@
           noteEl.textContent = 'ID：' + ns + ':' + c.id + '；网格 ' + dims.cols + '×' + dims.rows + '（' + (dims.cols * step) + '×' + (dims.rows * step) + ' 像素）位于 (' + lay.gridX + ',' + lay.gridY + ')' + (compact ? '，' + lay.rows + ' 行紧凑槽位每格 ' + step + 'px、Y 需为 15-' + compactRange : '') + '，产物槽位于 (' + lay.resultX + ',' + lay.resultY + ')。GUI 尺寸固定 176×166，玩家背包固定在 y=84 以下；' + bgNote;
           refreshGuiPreview();
         }
-        box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
-          numField('网格列数（1-6）', c, 'cols', { min: 1, max: 6, step: 1, hint: '配方网格宽度（常规每格 18px；4 行紧凑 14px；5 行 11px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
-          numField('网格行数（1-5）', c, 'rows', { min: 1, max: 5, step: 1, hint: '配方网格高度（1-5 行；4 行起自动使用紧凑槽位，5 行为 11px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
-          numField('网格起点 X', c, 'gridX', { min: 8, max: 150, step: 1, hint: 'GUI 内左上角 X；4 行按每格 14px、5 行按每格 11px 计算宽度 ≤ 168', onInput: refreshNote }),
-          numField('网格起点 Y', c, 'gridY', { min: 8, max: 60, step: 1, hint: 'GUI 内左上角 Y；4 行需为 15-17，5 行需为 15-18', onInput: refreshNote })));
-        box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
-          numField('产物槽 X', c, 'resultX', { min: 8, max: 150, step: 1, hint: '产物槽左上角 X', onInput: refreshNote }),
-          numField('产物槽 Y', c, 'resultY', { min: 8, max: 60, step: 1, hint: '产物槽左上角 Y', onInput: refreshNote }),
-          numField('硬度', c, 'hardness', { min: 0, step: '0.5' }),
-          numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })));
+        if (isFurnace) {
+          box.appendChild(h('div', { class: 'grid3', style: 'margin-top:12px' },
+            numField('燃烧速度倍率（0.1-20）', c, 'burnSpeed', { min: 0.1, max: 20, step: 0.1, hint: '同时影响燃料燃烧速度与每份烧制时间；1 = 原版速度（200 刻 / 份）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
+            numField('硬度', c, 'hardness', { min: 0, step: '0.5' }),
+            numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })));
+        } else {
+          box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
+            numField('网格列数（1-6）', c, 'cols', { min: 1, max: 6, step: 1, hint: '配方网格宽度（常规每格 18px；4 行紧凑 14px；5 行 11px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
+            numField('网格行数（1-5）', c, 'rows', { min: 1, max: 5, step: 1, hint: '配方网格高度（1-5 行；4 行起自动使用紧凑槽位，5 行为 11px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
+            numField('网格起点 X', c, 'gridX', { min: 8, max: 150, step: 1, hint: 'GUI 内左上角 X；4 行按每格 14px、5 行按每格 11px 计算宽度 ≤ 168', onInput: refreshNote }),
+            numField('网格起点 Y', c, 'gridY', { min: 8, max: 60, step: 1, hint: 'GUI 内左上角 Y；4 行需为 15-17，5 行需为 15-18', onInput: refreshNote })));
+          box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
+            numField('产物槽 X', c, 'resultX', { min: 8, max: 150, step: 1, hint: '产物槽左上角 X', onInput: refreshNote }),
+            numField('产物槽 Y', c, 'resultY', { min: 8, max: 60, step: 1, hint: '产物槽左上角 Y', onInput: refreshNote }),
+            numField('硬度', c, 'hardness', { min: 0, step: '0.5' }),
+            numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })));
+        }
         box.appendChild(h('div', { style: 'margin-top:12px' },
           blockTexturePicker({
             label: '方块侧面贴图', holder: c, faceKey: 'faceTextures', upload: c.texture,
@@ -3062,19 +3132,24 @@
           })));
         refreshNote();
         box.appendChild(noteEl);
-        box.appendChild(guiPreviewRow);
+        if (!isFurnace) box.appendChild(guiPreviewRow);
         cfList.appendChild(box);
       });
     }
     paintCrafters();
     cfBody.appendChild(h('div', { class: 'inline-row', style: 'margin-top:10px' },
       h('button', { class: 'btn primary small', type: 'button', text: '+ 添加合成台方块', onclick: function () {
-        S.crafters.push(newCrafter()); openCards['sp_crafters'] = true; renderSpecial(); refreshStructure(); updateDatalists();
+        S.crafters.push(newCrafter('crafting')); openCards['sp_crafters'] = true; renderSpecial(); refreshStructure(); updateDatalists();
+      } }),
+      h('button', { class: 'btn primary small', type: 'button', text: '+ 添加熔炉方块', onclick: function () {
+        S.crafters.push(newCrafter('furnace')); openCards['sp_crafters'] = true; renderSpecial(); refreshStructure(); updateDatalists();
       } })));
+    var craftingCount = S.crafters.filter(function (c) { return crafterKind(c) !== 'furnace'; }).length;
+    var furnaceCount = S.crafters.length - craftingCount;
     specialListEl.appendChild(card('sp_crafters', {
-      glyph: '工', title: '自定义合成台（合成类功能方块）', sub: '自定义网格大小 / GUI 位置 / 专属配方',
-      tags: [S.crafters.length ? [S.crafters.length + ' 个合成台', 'green'] : ['未添加', '']],
-      actions: [iconButton('添加', '添加合成台方块', function () { S.crafters.push(newCrafter()); openCards['sp_crafters'] = true; renderSpecial(); refreshStructure(); updateDatalists(); }, 'primary')],
+      glyph: '工', title: '自定义合成台与熔炉（合成 / 熔炼类功能方块）', sub: '网格合成台 / 自定义燃烧速度熔炉 / 专属配方',
+      tags: [S.crafters.length ? [[craftingCount ? craftingCount + ' 合成台' : '', furnaceCount ? furnaceCount + ' 熔炉' : ''].filter(Boolean).join(' · '), 'green'] : ['未添加', '']],
+      actions: [iconButton('添加', '添加合成台方块', function () { S.crafters.push(newCrafter('crafting')); openCards['sp_crafters'] = true; renderSpecial(); refreshStructure(); updateDatalists(); }, 'primary')],
       body: cfBody
     }));
 
@@ -4260,7 +4335,7 @@
 
   function buildRecipesSection() {
     var addBtn = h('button', { class: 'btn primary small', type: 'button', text: '+ 添加配方', onclick: function () { addRecipe(); } });
-    var sec = sectionShell('recipes', '05', '合成与加工配方', '有序合成使用 3×3 可视化网格编辑器；同时支持无序合成、熔炼、高炉、烟熏炉、切石机，以及自动检测到的自定义合成台（网格大小由合成台决定）。原版配方输出为 JSON 数据包，自定义合成台配方编译进对应合成台的匹配逻辑。', addBtn);
+    var sec = sectionShell('recipes', '05', '合成与加工配方', '有序合成使用 3×3 可视化网格编辑器；同时支持无序合成、熔炼、高炉、烟熏炉、切石机，以及自动检测到的自定义合成台 / 熔炉（合成台配方使用自定义网格，熔炉配方为单原料烧制并读取熔炉的燃烧速度）。原版配方输出为 JSON 数据包，自定义功能方块配方编译进对应方块的匹配逻辑。', addBtn);
     recipeListEl = h('div', { class: 'card-list' });
     sec.appendChild(recipeListEl);
     renderRecipes();
@@ -4277,7 +4352,7 @@
   }
 
   function buildSpecialSection() {
-    var sec = sectionShell('special', '07', '特殊功能方块', '容器、红石、作物、多方块祭坛、自定义合成台与生物召唤仪式：每一项都是独立开关的简单功能方块，不启用则不会生成对应代码。');
+    var sec = sectionShell('special', '07', '特殊功能方块', '容器、红石、作物、多方块祭坛、自定义合成台 / 熔炉与生物召唤仪式：每一项都是独立开关的简单功能方块，不启用则不会生成对应代码。');
     specialListEl = h('div', { class: 'card-list' });
     sec.appendChild(specialListEl);
     renderSpecial();
@@ -4344,7 +4419,7 @@
     version: '锁定 MC 26.4 + Fabric 工具链',
     items: '基础 / 食物 / 工具 / 盔甲',
     blocks: '立方体 / 十字 / 台阶 / 楼梯',
-    recipes: '有序 3×3、加工配方与自定义合成台',
+    recipes: '有序 3×3、加工配方与自定义合成台 / 熔炉',
     mobs: '人形 / 方块生物，敌对 / 中立 / 被动',
     special: '容器 / 红石 / 作物 / 祭坛 / 合成台 / 仪式',
     mixins: '三种原版行为预设',
@@ -5254,6 +5329,7 @@
       var tCrop0 = demoCropTexture(0), tCrop1 = demoCropTexture(1), tCrop2 = demoCropTexture(2), tCrop3 = demoCropTexture(3);
       var tSeeds = demoSeedsTexture();
       var tChest = demoBlockTexture('#8a5a2b', '#b07a3f', '#4f3014', '#f5c84b');
+      var tFurnace = demoBlockTexture('#4b4d55', '#6f727c', '#26282d', '#f08a2e');
 
       S.mod.id = 'rubymod'; S.mod.name = '红宝石模组'; S.mod.version = '1.0.0'; S.mod.package = 'com.example.rubymod';
       S.mod.authors = 'Mod Creator'; S.mod.description = '使用 Minecraft Mod Creator 生成的示例模组：红宝石装备、矿石、作物、容器、红石灯、祭坛与生物。'; S.mod.license = 'MIT'; S.mod.icon = tIcon;
@@ -5277,7 +5353,8 @@
         { _key: nk(), id: 'ruby_slab_recipe', type: 'crafting_shaped', cells: ['', '', '', 'rubymod:ruby_block', 'rubymod:ruby_block', 'rubymod:ruby_block', '', '', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby_slab', count: 6 }, cookingtime: '', experience: '', group: '' },
         { _key: nk(), id: 'ruby_sword_recipe', type: 'crafting_shaped', cells: ['', 'rubymod:ruby', '', '', 'rubymod:ruby', '', '', 'minecraft:stick', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby_sword', count: 1 }, cookingtime: '', experience: '', group: '' },
         { _key: nk(), id: 'ruby_smelting', type: 'smelting', cells: ['', '', '', '', '', '', '', '', ''], ingredients: [''], ingredient: 'rubymod:ruby_ore', result: { id: 'rubymod:ruby', count: 1 }, cookingtime: 200, experience: 0.7, group: '' },
-        { _key: nk(), id: 'ruby_table_block', type: 'station', station: 'ruby_table', cells: ['rubymod:ruby', 'rubymod:ruby', '', 'rubymod:ruby', 'rubymod:ruby', '', '', '', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby_block', count: 1 }, cookingtime: '', experience: '', group: '' }
+        { _key: nk(), id: 'ruby_table_block', type: 'station', station: 'ruby_table', cells: ['rubymod:ruby', 'rubymod:ruby', '', 'rubymod:ruby', 'rubymod:ruby', '', '', '', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby_block', count: 1 }, cookingtime: '', experience: '', group: '' },
+        { _key: nk(), id: 'ruby_furnace_smelt', type: 'station', station: 'ruby_furnace', cells: ['rubymod:ruby_ore', '', '', '', '', '', '', '', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby', count: 2 }, cookingtime: '', experience: '', group: '' }
       ];
       S.mobs = [
         { _key: nk(), id: 'ruby_zombie', name: '红宝石僵尸', model: 'humanoid', behavior: 'hostile', texture: tZombie, health: 24, damage: 4, speed: 0.25, followRange: 24, burnsInSunlight: true, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 2 }, { item: 'minecraft:rotten_flesh', min: 1, max: 1 }], xp: 7, spawnEgg: true, naturalSpawn: { enabled: true, weight: 20, minGroup: 1, maxGroup: 3 } },
@@ -5289,7 +5366,8 @@
       S.crop = { id: 'ruby_crop', name: '红宝石作物', seedsId: 'ruby_seeds', seedsName: '红宝石种子', seedsTexture: tSeeds, textures: [tCrop0, tCrop1, tCrop2, tCrop3], product: 'rubymod:ruby', hardness: 0, sound: 'crop' };
       S.altar = { id: 'ruby_altar', name: '红宝石祭坛', texture: tAltar, requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 0, particle: 'happy_villager', activationSound: 'amethyst_chime', hardness: 3.5, resistance: 3.5, sound: 'stone' };
       S.crafters = [
-        { _key: nk(), id: 'ruby_table', name: '红宝石合成台', texture: tChest, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' }
+        { _key: nk(), kind: 'crafting', id: 'ruby_table', name: '红宝石合成台', texture: tChest, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, burnSpeed: 1, hardness: 2.5, resistance: 2.5, sound: 'wood' },
+        { _key: nk(), kind: 'furnace', id: 'ruby_furnace', name: '红宝石熔炉', texture: tFurnace, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, burnSpeed: 2, hardness: 3.5, resistance: 3.5, sound: 'stone' }
       ];
       S.rituals = [
         { _key: nk(), id: 'ruby_ritual', name: '红宝石召唤仪式', texture: tAltar, summon: 'minecraft:iron_golem', triggerItem: 'rubymod:ruby', consumeTrigger: true, consumeBlocks: false, layers: [{ dy: -2, rows: ['III'] }, { dy: -1, rows: [' I '] }], keys: [{ symbol: 'I', block: 'minecraft:iron_block' }], particle: 'happy_villager', activationSound: 'beacon_activate', hardness: 3.5, resistance: 3.5, sound: 'stone' }

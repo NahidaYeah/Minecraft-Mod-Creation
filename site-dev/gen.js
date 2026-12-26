@@ -178,6 +178,23 @@
   function javaStr(s) {
     return '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t') + '"';
   }
+  function crafterKindOf(c) {
+    return c && c.kind === 'furnace' ? 'furnace' : 'crafting';
+  }
+  function crafterBurnSpeed(c) {
+    var v = c && c.burnSpeed !== undefined && c.burnSpeed !== null && c.burnSpeed !== '' ? Number(c.burnSpeed) : 1;
+    return isFinite(v) && v > 0 ? v : 1;
+  }
+  function stationRecipeIngredient(r) {
+    if (!r) return '';
+    if (typeof r.ingredient === 'string' && r.ingredient.trim()) return r.ingredient.trim();
+    var pat = Array.isArray(r.pattern) ? r.pattern : [];
+    if (pat.length === 1 && typeof pat[0] === 'string' && pat[0].length === 1 && pat[0] !== ' ') {
+      var v = (r.key || {})[pat[0]];
+      return typeof v === 'string' ? v.trim() : '';
+    }
+    return '';
+  }
 
   // ---------------------------------------------------------------- tool / weapon helpers
   function toolTypeIsExclusive(type) { return !!(TOOL_TYPE_MAP[type] && TOOL_TYPE_MAP[type].exclusive); }
@@ -496,40 +513,48 @@
 
     var crafterMap = {};
     crafters.forEach(function (c, i) {
-      var label = '合成台 ' + (c.id || ('#' + (i + 1)));
+      var kind = crafterKindOf(c);
+      var label = (kind === 'furnace' ? '熔炉 ' : '合成台 ') + (c.id || ('#' + (i + 1)));
       claimBlockId(c.id, label);
       claimItemId(c.id, label + '（方块物品）');
+      if (c.kind !== undefined && c.kind !== null && c.kind !== '' && c.kind !== 'crafting' && c.kind !== 'furnace') errors.push(label + ' 方块类型无效');
       if (!c.name || !String(c.name).trim()) errors.push(label + ' 缺少显示名称');
       if (!hasBytes(c.texture)) errors.push(label + ' 需要上传方块材质 PNG');
       validateFaceTextures(errors, c.faceTextures, label);
-      var cols = strictInt(c.cols, 3);
-      var rows = strictInt(c.rows, 3);
-      if (!(cols >= 1 && cols <= 6)) errors.push(label + ' 网格列数需为 1-6 的整数');
-      if (!(rows >= 1 && rows <= 5)) errors.push(label + ' 网格行数需为 1-5 的整数');
-      var gx = strictInt(c.gridX, 30);
-      var gy = strictInt(c.gridY, 17);
-      var rx = strictInt(c.resultX, 124);
-      var ry = strictInt(c.resultY, 35);
-      var coordsOk = [gx, gy, rx, ry].every(function (v) { return Number.isFinite(v) && v >= 8; });
-      if (!coordsOk) errors.push(label + ' GUI 坐标无效（需为不小于 8 的整数）');
-      if (coordsOk && cols >= 1 && cols <= 6 && rows >= 1 && rows <= 5) {
-        var compactGrid = rows >= 4;
-        var gridStep = rows >= 5 ? 11 : (rows === 4 ? 14 : 18);
-        if (gx + cols * gridStep > 168) errors.push(label + ' 网格超出 GUI 宽度（X + 列数×' + gridStep + ' 需 ≤ 168）');
-        if (compactGrid) {
-          var maxGridY = 73 - rows * gridStep;
-          if (gy < 15 || gy > maxGridY) errors.push(label + ' ' + rows + ' 行紧凑网格的 Y 需在 15-' + maxGridY + ' 之间（避免遮挡标题与物品栏文字）');
-        } else if (gy + rows * 18 > 84) {
-          errors.push(label + ' 网格超出 GUI 上半区（Y + 行数×18 需 ≤ 84，避免遮挡玩家背包）');
+      if (kind === 'furnace') {
+        var burnSpeed = c.burnSpeed === undefined || c.burnSpeed === null || c.burnSpeed === '' ? 1 : Number(c.burnSpeed);
+        if (!isFinite(burnSpeed) || burnSpeed < 0.1 || burnSpeed > 20) errors.push(label + ' 燃烧速度倍率需为 0.1-20 之间的数字');
+        if (isId(c.id)) crafterMap[c.id] = { kind: 'furnace', cols: 1, rows: 1, burnSpeed: burnSpeed };
+      } else {
+        var cols = strictInt(c.cols, 3);
+        var rows = strictInt(c.rows, 3);
+        if (!(cols >= 1 && cols <= 6)) errors.push(label + ' 网格列数需为 1-6 的整数');
+        if (!(rows >= 1 && rows <= 5)) errors.push(label + ' 网格行数需为 1-5 的整数');
+        var gx = strictInt(c.gridX, 30);
+        var gy = strictInt(c.gridY, 17);
+        var rx = strictInt(c.resultX, 124);
+        var ry = strictInt(c.resultY, 35);
+        var coordsOk = [gx, gy, rx, ry].every(function (v) { return Number.isFinite(v) && v >= 8; });
+        if (!coordsOk) errors.push(label + ' GUI 坐标无效（需为不小于 8 的整数）');
+        if (coordsOk && cols >= 1 && cols <= 6 && rows >= 1 && rows <= 5) {
+          var compactGrid = rows >= 4;
+          var gridStep = rows >= 5 ? 11 : (rows === 4 ? 14 : 18);
+          if (gx + cols * gridStep > 168) errors.push(label + ' 网格超出 GUI 宽度（X + 列数×' + gridStep + ' 需 ≤ 168）');
+          if (compactGrid) {
+            var maxGridY = 73 - rows * gridStep;
+            if (gy < 15 || gy > maxGridY) errors.push(label + ' ' + rows + ' 行紧凑网格的 Y 需在 15-' + maxGridY + ' 之间（避免遮挡标题与物品栏文字）');
+          } else if (gy + rows * 18 > 84) {
+            errors.push(label + ' 网格超出 GUI 上半区（Y + 行数×18 需 ≤ 84，避免遮挡玩家背包）');
+          }
+          if (rx + 18 > 168 || ry + 18 > 84) errors.push(label + ' 产物槽超出 GUI 上半区（X+18 ≤ 168，Y+18 ≤ 84）');
+          if (gx < rx + 18 && rx < gx + cols * gridStep && gy < ry + 18 && ry < gy + rows * gridStep) errors.push(label + ' 产物槽与合成网格重叠，请调整坐标');
         }
-        if (rx + 18 > 168 || ry + 18 > 84) errors.push(label + ' 产物槽超出 GUI 上半区（X+18 ≤ 168，Y+18 ≤ 84）');
-        if (gx < rx + 18 && rx < gx + cols * gridStep && gy < ry + 18 && ry < gy + rows * gridStep) errors.push(label + ' 产物槽与合成网格重叠，请调整坐标');
+        if (isId(c.id)) crafterMap[c.id] = { kind: 'crafting', cols: clamp(intOr(c.cols, 3), 1, 6), rows: clamp(intOr(c.rows, 3), 1, 5) };
       }
       var hardness = c.hardness === undefined || c.hardness === '' ? 2.5 : Number(c.hardness);
       var resistance = c.resistance === undefined || c.resistance === '' ? 2.5 : Number(c.resistance);
       if (!isFinite(hardness) || hardness < 0) errors.push(label + ' 硬度不能为负');
       if (!isFinite(resistance) || resistance < 0) errors.push(label + ' 抗爆性不能为负');
-      if (isId(c.id)) crafterMap[c.id] = { cols: clamp(intOr(c.cols, 3), 1, 6), rows: clamp(intOr(c.rows, 3), 1, 5) };
     });
 
     rituals.forEach(function (rt, i) {
@@ -628,10 +653,21 @@
       if (r.type === 'crafting_shaped') {
         checkPattern(label, r, 3, 3);
       } else if (r.type === 'station') {
-        var stCfg = crafterMap[String(r.station || '').trim()];
-        if (!String(r.station || '').trim()) errors.push(label + ' 未选择自定义合成台');
-        else if (!stCfg) errors.push(label + ' 引用的自定义合成台不存在: ' + r.station);
-        else checkPattern(label, r, stCfg.cols, stCfg.rows);
+        var stationId = String(r.station || '').trim();
+        var stCfg = crafterMap[stationId];
+        if (!stationId) errors.push(label + ' 未选择自定义合成台或熔炉');
+        else if (!stCfg) errors.push(label + ' 引用的自定义合成台或熔炉不存在: ' + r.station);
+        else if (stCfg.kind === 'furnace') {
+          var furnaceIng = stationRecipeIngredient(r);
+          if (!furnaceIng) errors.push(label + ' 熔炉配方缺少原料 ID');
+          else if (!isMcId(furnaceIng)) errors.push(label + ' 熔炉配方原料 ID 无效: ' + furnaceIng);
+          var fpat = Array.isArray(r.pattern) ? r.pattern : [];
+          if (fpat.length > 1 || fpat.some(function (row) { return typeof row === 'string' && row.replace(/ /g, '').length > 1; })) {
+            errors.push(label + ' 熔炉配方只能使用 1 种原料');
+          }
+        } else {
+          checkPattern(label, r, stCfg.cols, stCfg.rows);
+        }
       } else if (r.type === 'crafting_shapeless') {
         if (!r.ingredients || !r.ingredients.length) errors.push(label + ' 无序合成至少需要一个材料');
         else r.ingredients.forEach(function (ing) { if (!isMcId(ing)) errors.push(label + ' 材料 ID 无效: ' + ing); });
@@ -1842,10 +1878,11 @@
     crafters.forEach(function (c) {
       var cfid2 = field(c.id);
       var cpcl = pascal(c.id);
+      var ckind2 = crafterKindOf(c);
       blockFields.push('    public static Block ' + cfid2 + ';');
       blockFields.push('    public static BlockItem ' + cfid2 + '_ITEM;');
       var clayout = crafterLayout(c);
-      if (!isDefaultCrafterLayout(c)) {
+      if (ckind2 !== 'furnace' && !isDefaultCrafterLayout(c)) {
         addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + c.id + '.png',
           buildCrafterGuiPng(clayout.cols, clayout.rows, clayout.gridX, clayout.gridY, clayout.resultX, clayout.resultY));
       }
@@ -1860,9 +1897,10 @@
       var cprops = propsExpr(c.id, {
         hardness: Math.max(0, c.hardness === undefined || c.hardness === '' ? 2.5 : Number(c.hardness)),
         resistance: Math.max(0, c.resistance === undefined || c.resistance === '' ? 2.5 : Number(c.resistance)),
-        sound: c.sound || 'wood', light: 0, requiresTool: false, extra: []
+        sound: c.sound || (ckind2 === 'furnace' ? 'stone' : 'wood'), light: 0, requiresTool: false, extra: []
       });
-      blockBody.push('        ' + cfid2 + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + c.id + '"), new ' + cpcl + 'CrafterBlock(' + cprops + '));');
+      var cblockClass2 = cpcl + (ckind2 === 'furnace' ? 'FurnaceBlock' : 'CrafterBlock');
+      blockBody.push('        ' + cfid2 + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + c.id + '"), new ' + cblockClass2 + '(' + cprops + '));');
       blockBody.push('        ' + cfid2 + '_ITEM = registerBlockItem("' + c.id + '", ' + cfid2 + ');');
     });
 
@@ -2637,6 +2675,7 @@
 
     // ---------------- custom crafters (java files)
     crafters.forEach(function (c) {
+      if (crafterKindOf(c) === 'furnace') return;
       var cfid = field(c.id);
       var cpcl = pascal(c.id);
       var cmenu = cpcl + 'CrafterMenu';
@@ -3065,6 +3104,579 @@
         '}\n');
     });
 
+    // ---------------- custom furnaces (java files)
+    crafters.forEach(function (c) {
+      if (crafterKindOf(c) !== 'furnace') return;
+      var ffid = field(c.id);
+      var fpcl = pascal(c.id);
+      var fblock = fpcl + 'FurnaceBlock';
+      var fbe = fpcl + 'FurnaceBlockEntity';
+      var fmenu = fpcl + 'FurnaceMenu';
+      var burnSpeed = clamp(crafterBurnSpeed(c), 0.1, 20);
+      var fRecipes = recipes.filter(function (r) { return r.type === 'station' && String(r.station || '').trim() === c.id; });
+      var inArr = fRecipes.map(function (r) { return javaStr(stationRecipeIngredient(r)); }).join(', ');
+      var outArr = fRecipes.map(function (r) { return javaStr((r.result || {}).id || 'minecraft:air'); }).join(', ');
+      var cntArr = fRecipes.map(function (r) { return String(clamp(ji((r.result || {}).count, 1), 1, 64)); }).join(', ');
+
+      add('src/main/java/' + pkgPath + '/' + fblock + '.java', [
+        'package ' + pkg + ';',
+        '',
+        'import net.minecraft.core.BlockPos;',
+        'import net.minecraft.core.Direction;',
+        'import net.minecraft.server.level.ServerLevel;',
+        'import net.minecraft.world.InteractionResult;',
+        'import net.minecraft.world.entity.player.Player;',
+        'import net.minecraft.world.item.context.BlockPlaceContext;',
+        'import net.minecraft.world.level.Level;',
+        'import net.minecraft.world.level.block.BaseEntityBlock;',
+        'import net.minecraft.world.level.block.Block;',
+        'import net.minecraft.world.level.block.entity.BlockEntity;',
+        'import net.minecraft.world.level.block.entity.BlockEntityTicker;',
+        'import net.minecraft.world.level.block.entity.BlockEntityType;',
+        'import net.minecraft.world.level.block.state.BlockBehaviour;',
+        'import net.minecraft.world.level.block.state.BlockState;',
+        'import net.minecraft.world.level.block.state.StateDefinition;',
+        'import net.minecraft.world.level.block.state.properties.BlockStateProperties;',
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;',
+        'import net.minecraft.world.phys.BlockHitResult;',
+        '',
+        'public class ' + fblock + ' extends BaseEntityBlock {',
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;',
+        '',
+        '    public ' + fblock + '(BlockBehaviour.Properties properties) {',
+        '        super(properties);',
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));',
+        '    }',
+        '',
+        '    @Override',
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {',
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());',
+        '    }',
+        '',
+        '    @Override',
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {',
+        '        builder.add(FACING);',
+        '    }',
+        '',
+        '    @Override',
+        '    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {',
+        '        return new ' + fbe + '(pos, state);',
+        '    }',
+        '',
+        '    @Override',
+        '    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {',
+        '        if (level.isClientSide()) {',
+        '            return null;',
+        '        }',
+        '        ServerLevel serverLevel = (ServerLevel) level;',
+        '        return createTickerHelper(type, ModBlockEntities.' + ffid + '_ENTITY, (tickLevel, tickPos, tickState, furnace) -> ' + fbe + '.serverTick(serverLevel, tickPos, tickState, furnace));',
+        '    }',
+        '',
+        '    @Override',
+        '    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {',
+        '        if (!level.isClientSide()) {',
+        '            BlockEntity blockEntity = level.getBlockEntity(pos);',
+        '            if (blockEntity instanceof ' + fbe + ' furnace) {',
+        '                player.openMenu(furnace);',
+        '            }',
+        '        }',
+        '        return InteractionResult.SUCCESS;',
+        '    }',
+        '}',
+        ''
+      ].join('\n'));
+
+      add('src/main/java/' + pkgPath + '/' + fbe + '.java', [
+        'package ' + pkg + ';',
+        '',
+        'import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;',
+        'import net.minecraft.core.BlockPos;',
+        'import net.minecraft.core.NonNullList;',
+        'import net.minecraft.core.component.DataComponents;',
+        'import net.minecraft.core.registries.BuiltInRegistries;',
+        'import net.minecraft.network.chat.Component;',
+        'import net.minecraft.resources.Identifier;',
+        'import net.minecraft.server.level.ServerLevel;',
+        'import net.minecraft.server.level.ServerPlayer;',
+        'import net.minecraft.util.Unit;',
+        'import net.minecraft.world.ContainerHelper;',
+        'import net.minecraft.world.Containers;',
+        'import net.minecraft.world.entity.player.Inventory;',
+        'import net.minecraft.world.inventory.AbstractContainerMenu;',
+        'import net.minecraft.world.inventory.ContainerData;',
+        'import net.minecraft.world.inventory.ContainerLevelAccess;',
+        'import net.minecraft.world.item.Item;',
+        'import net.minecraft.world.item.ItemStack;',
+        'import net.minecraft.world.item.ItemStackTemplate;',
+        'import net.minecraft.world.item.Items;',
+        'import net.minecraft.world.item.component.CookingFuel;',
+        'import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;',
+        'import net.minecraft.world.level.block.state.BlockState;',
+        'import net.minecraft.world.level.storage.ValueInput;',
+        'import net.minecraft.world.level.storage.ValueOutput;',
+        'import net.minecraft.world.level.storage.loot.providers.number.floats.ResolvableFloat;',
+        'import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt;',
+        '',
+        'public class ' + fbe + ' extends BaseContainerBlockEntity implements ExtendedMenuProvider<Unit> {',
+        '    public static final int SLOT_INPUT = 0;',
+        '    public static final int SLOT_FUEL = 1;',
+        '    public static final int SLOT_RESULT = 2;',
+        '    public static final int SLOT_COUNT = 3;',
+        '    public static final float BURN_SPEED = ' + jf(burnSpeed) + ';',
+        '    private static final int BASE_COOK_TIME = 200;',
+        '    private static final String[] RECIPE_INPUTS = new String[] { ' + inArr + ' };',
+        '    private static final String[] RECIPE_OUTPUTS = new String[] { ' + outArr + ' };',
+        '    private static final int[] RECIPE_COUNTS = new int[] { ' + cntArr + ' };',
+        '',
+        '    private NonNullList<ItemStack> items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);',
+        '    private int litTimeRemaining;',
+        '    private int litTotalTime;',
+        '    private int cookingProgress;',
+        '    private int cookingTotalTime;',
+        '    private float fuelSpeedMultiplier = 1.0F;',
+        '    private final ContainerData dataAccess = new ContainerData() {',
+        '        @Override',
+        '        public int get(int index) {',
+        '            return switch (index) {',
+        '                case 0 -> ' + fbe + '.this.litTimeRemaining;',
+        '                case 1 -> ' + fbe + '.this.litTotalTime;',
+        '                case 2 -> ' + fbe + '.this.cookingProgress;',
+        '                case 3 -> ' + fbe + '.this.cookingTotalTime;',
+        '                default -> 0;',
+        '            };',
+        '        }',
+        '',
+        '        @Override',
+        '        public void set(int index, int value) {',
+        '            switch (index) {',
+        '                case 0 -> ' + fbe + '.this.litTimeRemaining = value;',
+        '                case 1 -> ' + fbe + '.this.litTotalTime = value;',
+        '                case 2 -> ' + fbe + '.this.cookingProgress = value;',
+        '                case 3 -> ' + fbe + '.this.cookingTotalTime = value;',
+        '                default -> { }',
+        '            }',
+        '        }',
+        '',
+        '        @Override',
+        '        public int getCount() {',
+        '            return 4;',
+        '        }',
+        '    };',
+        '',
+        '    public ' + fbe + '(BlockPos pos, BlockState state) {',
+        '        super(ModBlockEntities.' + ffid + '_ENTITY, pos, state);',
+        '    }',
+        '',
+        '    @Override',
+        '    protected Component getDefaultName() {',
+        '        return Component.translatable("container.' + ns + '.' + c.id + '");',
+        '    }',
+        '',
+        '    @Override',
+        '    protected NonNullList<ItemStack> getItems() {',
+        '        return this.items;',
+        '    }',
+        '',
+        '    @Override',
+        '    protected void setItems(NonNullList<ItemStack> items) {',
+        '        this.items = items;',
+        '    }',
+        '',
+        '    @Override',
+        '    public int getContainerSize() {',
+        '        return SLOT_COUNT;',
+        '    }',
+        '',
+        '    @Override',
+        '    protected void loadAdditional(ValueInput input) {',
+        '        super.loadAdditional(input);',
+        '        this.items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);',
+        '        ContainerHelper.loadAllItems(input, this.items);',
+        '        this.cookingProgress = input.getIntOr("cooking_time_spent", 0);',
+        '        this.cookingTotalTime = input.getIntOr("cooking_total_time", 0);',
+        '        this.litTimeRemaining = input.getIntOr("lit_time_remaining", 0);',
+        '        this.litTotalTime = input.getIntOr("lit_total_time", 0);',
+        '        this.fuelSpeedMultiplier = input.getFloatOr("speed_multiplier", 1.0F);',
+        '    }',
+        '',
+        '    @Override',
+        '    protected void saveAdditional(ValueOutput output) {',
+        '        super.saveAdditional(output);',
+        '        output.putInt("cooking_time_spent", this.cookingProgress);',
+        '        output.putInt("cooking_total_time", this.cookingTotalTime);',
+        '        output.putInt("lit_time_remaining", this.litTimeRemaining);',
+        '        output.putInt("lit_total_time", this.litTotalTime);',
+        '        output.putFloat("speed_multiplier", this.fuelSpeedMultiplier);',
+        '        ContainerHelper.saveAllItems(output, this.items);',
+        '    }',
+        '',
+        '    @Override',
+        '    public void setItem(int slot, ItemStack stack) {',
+        '        ItemStack previous = slot >= 0 && slot < SLOT_COUNT ? this.items.get(slot) : ItemStack.EMPTY;',
+        '        boolean sameInput = slot == SLOT_INPUT && !stack.isEmpty() && ItemStack.isSameItemSameComponents(previous, stack);',
+        '        super.setItem(slot, stack);',
+        '        if (slot == SLOT_INPUT && !sameInput && this.level instanceof ServerLevel) {',
+        '            this.cookingTotalTime = this.currentCookTime();',
+        '            this.cookingProgress = 0;',
+        '            this.setChanged();',
+        '        }',
+        '    }',
+        '',
+        '    @Override',
+        '    public boolean canPlaceItem(int slot, ItemStack stack) {',
+        '        if (slot == SLOT_RESULT) {',
+        '            return false;',
+        '        }',
+        '        if (slot == SLOT_FUEL) {',
+        '            ItemStack existing = this.items.get(SLOT_FUEL);',
+        '            return stack.has(DataComponents.COOKING_FUEL) || (stack.is(Items.BUCKET) && !existing.is(Items.BUCKET));',
+        '        }',
+        '        return slot == SLOT_INPUT;',
+        '    }',
+        '',
+        '    @Override',
+        '    protected AbstractContainerMenu createMenu(int syncId, Inventory inventory) {',
+        '        return new ' + fmenu + '(syncId, inventory, this, ContainerLevelAccess.create(this.level, this.getBlockPos()), this.dataAccess);',
+        '    }',
+        '',
+        '    @Override',
+        '    public Unit getScreenOpeningData(ServerPlayer player) {',
+        '        return Unit.INSTANCE;',
+        '    }',
+        '',
+        '    public static int findRecipeIndex(ItemStack input) {',
+        '        if (input.isEmpty()) {',
+        '            return -1;',
+        '        }',
+        '        Item item = input.getItem();',
+        '        for (int i = 0; i < RECIPE_INPUTS.length; i++) {',
+        '            Item expected = BuiltInRegistries.ITEM.getValue(Identifier.parse(RECIPE_INPUTS[i]));',
+        '            if (expected != Items.AIR && expected == item) {',
+        '                return i;',
+        '            }',
+        '        }',
+        '        return -1;',
+        '    }',
+        '',
+        '    public static boolean isRecipeInput(ItemStack stack) {',
+        '        return findRecipeIndex(stack) >= 0;',
+        '    }',
+        '',
+        '    private static ItemStack resultFor(int recipe) {',
+        '        if (recipe < 0 || recipe >= RECIPE_OUTPUTS.length) {',
+        '            return ItemStack.EMPTY;',
+        '        }',
+        '        Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(RECIPE_OUTPUTS[recipe]));',
+        '        if (item == Items.AIR) {',
+        '            return ItemStack.EMPTY;',
+        '        }',
+        '        return new ItemStack(item, Math.max(1, RECIPE_COUNTS[recipe]));',
+        '    }',
+        '',
+        '    private int currentCookTime() {',
+        '        float speed = BURN_SPEED * (this.fuelSpeedMultiplier > 0.0F ? this.fuelSpeedMultiplier : 1.0F);',
+        '        if (speed <= 0.0F) {',
+        '            speed = BURN_SPEED;',
+        '        }',
+        '        return Math.max(1, (int) Math.ceil((double) BASE_COOK_TIME / (double) speed));',
+        '    }',
+        '',
+        '    private int fuelBurnDuration(ServerLevel level, ItemStack fuel) {',
+        '        int raw = ResolvableInt.getFromItem(fuel, DataComponents.COOKING_FUEL, CookingFuel::burnTime, this.getLootContext(level), 0);',
+        '        if (raw <= 0) {',
+        '            return 0;',
+        '        }',
+        '        return Math.max(1, (int) Math.ceil((double) raw / (double) BURN_SPEED));',
+        '    }',
+        '',
+        '    private float fuelSpeed(ServerLevel level, ItemStack fuel) {',
+        '        float raw = ResolvableFloat.getFromItem(fuel, DataComponents.COOKING_FUEL, CookingFuel::speedMultiplier, this.getLootContext(level), 1.0F);',
+        '        return raw > 0.0F ? raw : 1.0F;',
+        '    }',
+        '',
+        '    private boolean canBurn(ItemStack result) {',
+        '        int limit = Math.min(this.getMaxStackSize(), result.getMaxStackSize());',
+        '        if (result.getCount() > limit) {',
+        '            return false;',
+        '        }',
+        '        ItemStack output = this.items.get(SLOT_RESULT);',
+        '        if (output.isEmpty()) {',
+        '            return true;',
+        '        }',
+        '        if (!ItemStack.isSameItemSameComponents(output, result)) {',
+        '            return false;',
+        '        }',
+        '        return output.getCount() + result.getCount() <= limit;',
+        '    }',
+        '',
+        '    private void consumeFuel(ServerLevel level, BlockPos pos) {',
+        '        ItemStack fuel = this.items.get(SLOT_FUEL);',
+        '        if (fuel.isEmpty()) {',
+        '            return;',
+        '        }',
+        '        ItemStackTemplate remainder = fuel.getItem().getCraftingRemainder();',
+        '        ItemStack newFuel = fuel;',
+        '        fuel.shrink(1);',
+        '        if (remainder != null) {',
+        '            ItemStack remainderStack = remainder.create();',
+        '            if (fuel.isEmpty()) {',
+        '                newFuel = remainderStack;',
+        '            } else {',
+        '                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), remainderStack);',
+        '            }',
+        '        }',
+        '        this.items.set(SLOT_FUEL, newFuel);',
+        '    }',
+        '',
+        '    private void finishRecipe(ItemStack result) {',
+        '        ItemStack output = this.items.get(SLOT_RESULT);',
+        '        if (output.isEmpty()) {',
+        '            this.items.set(SLOT_RESULT, result.copy());',
+        '        } else if (ItemStack.isSameItemSameComponents(output, result)) {',
+        '            output.grow(result.getCount());',
+        '        }',
+        '        this.items.get(SLOT_INPUT).shrink(1);',
+        '    }',
+        '',
+        '    public static void serverTick(ServerLevel level, BlockPos pos, BlockState state, ' + fbe + ' furnace) {',
+        '        boolean changed = false;',
+        '        boolean wasLit = furnace.litTimeRemaining > 0;',
+        '        boolean lit;',
+        '        if (furnace.litTimeRemaining > 0) {',
+        '            furnace.litTimeRemaining--;',
+        '            lit = furnace.litTimeRemaining > 0;',
+        '            changed = true;',
+        '        } else {',
+        '            lit = false;',
+        '        }',
+        '        ItemStack fuel = furnace.items.get(SLOT_FUEL);',
+        '        ItemStack input = furnace.items.get(SLOT_INPUT);',
+        '        boolean hasInput = !input.isEmpty();',
+        '        boolean hasFuel = !fuel.isEmpty();',
+        '        if (lit || (hasFuel && hasInput)) {',
+        '            if (hasInput) {',
+        '                int recipe = findRecipeIndex(input);',
+        '                if (recipe >= 0) {',
+        '                    ItemStack result = resultFor(recipe);',
+        '                    if (!result.isEmpty() && furnace.canBurn(result)) {',
+        '                        if (!lit) {',
+        '                            int burn = furnace.fuelBurnDuration(level, fuel);',
+        '                            float speed = furnace.fuelSpeed(level, fuel);',
+        '                            furnace.litTimeRemaining = burn;',
+        '                            furnace.litTotalTime = burn;',
+        '                            furnace.fuelSpeedMultiplier = speed;',
+        '                            if (burn > 0) {',
+        '                                if (furnace.cookingTotalTime > 0 && furnace.cookingProgress < furnace.cookingTotalTime) {',
+        '                                    float ratio = (float) furnace.cookingProgress / (float) furnace.cookingTotalTime;',
+        '                                    furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                                    furnace.cookingProgress = (int) Math.ceil((double) (ratio * (float) furnace.cookingTotalTime));',
+        '                                } else {',
+        '                                    furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                                }',
+        '                                furnace.consumeFuel(level, pos);',
+        '                                lit = true;',
+        '                                changed = true;',
+        '                            }',
+        '                        }',
+        '                        if (lit) {',
+        '                            if (furnace.cookingTotalTime <= 0) {',
+        '                                furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                            }',
+        '                            furnace.cookingProgress++;',
+        '                            if (furnace.cookingProgress >= furnace.cookingTotalTime) {',
+        '                                furnace.cookingProgress = 0;',
+        '                                furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                                furnace.finishRecipe(result);',
+        '                                changed = true;',
+        '                            }',
+        '                        } else {',
+        '                            furnace.cookingProgress = 0;',
+        '                        }',
+        '                    } else {',
+        '                        furnace.cookingProgress = 0;',
+        '                    }',
+        '                } else {',
+        '                    furnace.cookingProgress = 0;',
+        '                }',
+        '            } else {',
+        '                furnace.cookingProgress = 0;',
+        '            }',
+        '        } else if (furnace.cookingProgress > 0) {',
+        '            int cooled = Math.max(0, Math.min(furnace.cookingProgress - 2, furnace.cookingTotalTime));',
+        '            if (cooled != furnace.cookingProgress) {',
+        '                furnace.cookingProgress = cooled;',
+        '                changed = true;',
+        '            }',
+        '        }',
+        '        if (wasLit != lit) {',
+        '            changed = true;',
+        '        }',
+        '        if (changed) {',
+        '            furnace.setChanged();',
+        '        }',
+        '    }',
+        '}',
+        ''
+      ].join('\n'));
+
+      add('src/main/java/' + pkgPath + '/' + fmenu + '.java', [
+        'package ' + pkg + ';',
+        '',
+        'import net.minecraft.core.component.DataComponents;',
+        'import net.minecraft.network.chat.Component;',
+        'import net.minecraft.world.Container;',
+        'import net.minecraft.world.SimpleContainer;',
+        'import net.minecraft.world.entity.player.Inventory;',
+        'import net.minecraft.world.entity.player.Player;',
+        'import net.minecraft.world.inventory.AbstractContainerMenu;',
+        'import net.minecraft.world.inventory.ContainerData;',
+        'import net.minecraft.world.inventory.ContainerLevelAccess;',
+        'import net.minecraft.world.inventory.FurnaceResultSlot;',
+        'import net.minecraft.world.inventory.SimpleContainerData;',
+        'import net.minecraft.world.inventory.Slot;',
+        'import net.minecraft.world.item.ItemStack;',
+        'import net.minecraft.world.item.Items;',
+        '',
+        'public class ' + fmenu + ' extends AbstractContainerMenu {',
+        '    public static final int SLOT_INPUT = 0;',
+        '    public static final int SLOT_FUEL = 1;',
+        '    public static final int SLOT_RESULT = 2;',
+        '    private static final int DATA_COUNT = 4;',
+        '    private final ContainerLevelAccess access;',
+        '    private final ContainerData data;',
+        '',
+        '    public ' + fmenu + '(int syncId, Inventory inventory) {',
+        '        this(syncId, inventory, new SimpleContainer(3), ContainerLevelAccess.NULL, new SimpleContainerData(DATA_COUNT));',
+        '    }',
+        '',
+        '    public ' + fmenu + '(int syncId, Inventory inventory, Container container, ContainerLevelAccess access, ContainerData data) {',
+        '        super(ModMenus.' + ffid + '_MENU, syncId);',
+        '        checkContainerSize(container, 3);',
+        '        checkContainerDataCount(data, DATA_COUNT);',
+        '        this.access = access;',
+        '        this.data = data;',
+        '        this.addSlot(new InputSlot(container, SLOT_INPUT, 56, 17));',
+        '        this.addSlot(new FuelSlot(container, SLOT_FUEL, 56, 53));',
+        '        this.addSlot(new FurnaceResultSlot(inventory.player, container, SLOT_RESULT, 116, 35));',
+        '        this.addStandardInventorySlots(inventory, 8, 84);',
+        '        this.addDataSlots(data);',
+        '    }',
+        '',
+        '    @Override',
+        '    public boolean stillValid(Player player) {',
+        '        return stillValid(this.access, player, ModBlocks.' + ffid + ');',
+        '    }',
+        '',
+        '    public float getLitProgress() {',
+        '        int total = this.data.get(1);',
+        '        if (total == 0) {',
+        '            total = 200;',
+        '        }',
+        '        return Math.clamp((float) this.data.get(0) / (float) total, 0.0F, 1.0F);',
+        '    }',
+        '',
+        '    public float getBurnProgress() {',
+        '        int progress = this.data.get(2);',
+        '        int total = this.data.get(3);',
+        '        if (total == 0 || progress == 0) {',
+        '            return 0.0F;',
+        '        }',
+        '        return Math.clamp((float) progress / (float) total, 0.0F, 1.0F);',
+        '    }',
+        '',
+        '    public boolean isLit() {',
+        '        return this.data.get(0) > 0;',
+        '    }',
+        '',
+        '    private static boolean isFuel(ItemStack stack) {',
+        '        return stack.has(DataComponents.COOKING_FUEL);',
+        '    }',
+        '',
+        '    @Override',
+        '    public ItemStack quickMoveStack(Player player, int index) {',
+        '        if (index < 0 || index >= this.slots.size()) {',
+        '            return ItemStack.EMPTY;',
+        '        }',
+        '        Slot slot = this.slots.get(index);',
+        '        if (slot == null || !slot.hasItem()) {',
+        '            return ItemStack.EMPTY;',
+        '        }',
+        '        ItemStack stack = slot.getItem();',
+        '        ItemStack moved = stack.copy();',
+        '        if (index == SLOT_RESULT) {',
+        '            if (!this.moveItemStackTo(stack, 3, 39, true)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '            slot.onQuickCraft(stack, moved);',
+        '        } else if (index == SLOT_FUEL || index == SLOT_INPUT) {',
+        '            if (!this.moveItemStackTo(stack, 3, 39, false)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '        } else if (' + fbe + '.isRecipeInput(stack)) {',
+        '            if (!this.moveItemStackTo(stack, SLOT_INPUT, SLOT_INPUT + 1, false)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '        } else if (isFuel(stack)) {',
+        '            if (!this.moveItemStackTo(stack, SLOT_FUEL, SLOT_FUEL + 1, false)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '        } else if (index >= 3 && index < 30) {',
+        '            if (!this.moveItemStackTo(stack, 30, 39, false)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '        } else if (index >= 30 && index < 39) {',
+        '            if (!this.moveItemStackTo(stack, 3, 30, false)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '        }',
+        '        if (stack.isEmpty()) {',
+        '            slot.setByPlayer(ItemStack.EMPTY);',
+        '        } else {',
+        '            slot.setChanged();',
+        '        }',
+        '        if (stack.getCount() == moved.getCount()) {',
+        '            return ItemStack.EMPTY;',
+        '        }',
+        '        slot.onTake(player, stack);',
+        '        return moved;',
+        '    }',
+        '',
+        '    private class InputSlot extends Slot {',
+        '        InputSlot(Container container, int slot, int x, int y) {',
+        '            super(container, slot, x, y, Slot.Section.INPUT);',
+        '        }',
+        '',
+        '        @Override',
+        '        public Component getNarrationName() {',
+        '            return Component.translatable("narration.slot.name.ingredient");',
+        '        }',
+        '    }',
+        '',
+        '    private class FuelSlot extends Slot {',
+        '        FuelSlot(Container container, int slot, int x, int y) {',
+        '            super(container, slot, x, y, Slot.Section.FUEL);',
+        '        }',
+        '',
+        '        @Override',
+        '        public boolean mayPlace(ItemStack stack) {',
+        '            return isFuel(stack) || stack.is(Items.BUCKET);',
+        '        }',
+        '',
+        '        @Override',
+        '        public int getMaxStackSize(ItemStack stack) {',
+        '            return stack.is(Items.BUCKET) ? 1 : super.getMaxStackSize(stack);',
+        '        }',
+        '',
+        '        @Override',
+        '        public Component getNarrationName() {',
+        '            return Component.translatable("narration.slot.name.fuel");',
+        '        }',
+        '    }',
+        '}',
+        ''
+      ].join('\n'));
+    });
+
     if (container || crafters.length) {
       var beFields = [];
       var beBody = [];
@@ -3076,8 +3688,9 @@
       crafters.forEach(function (c) {
         var bcfid = field(c.id);
         var bcpcl = pascal(c.id);
-        beFields.push('    public static BlockEntityType<' + bcpcl + 'CrafterBlockEntity> ' + bcfid + '_ENTITY;');
-        beBody.push('        ' + bcfid + '_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, ResourceKey.create(Registries.BLOCK_ENTITY_TYPE, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + c.id + '")), new BlockEntityType<>(' + bcpcl + 'CrafterBlockEntity::new, Set.of(ModBlocks.' + bcfid + ')));');
+        var bcbe = bcpcl + (crafterKindOf(c) === 'furnace' ? 'FurnaceBlockEntity' : 'CrafterBlockEntity');
+        beFields.push('    public static BlockEntityType<' + bcbe + '> ' + bcfid + '_ENTITY;');
+        beBody.push('        ' + bcfid + '_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, ResourceKey.create(Registries.BLOCK_ENTITY_TYPE, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + c.id + '")), new BlockEntityType<>(' + bcbe + '::new, Set.of(ModBlocks.' + bcfid + ')));');
       });
       add('src/main/java/' + pkgPath + '/ModBlockEntities.java',
         'package ' + pkg + ';\n\n' +
@@ -3105,7 +3718,7 @@
       crafters.forEach(function (c) {
         var mcfid = field(c.id);
         var mcpcl = pascal(c.id);
-        var mcm = mcpcl + 'CrafterMenu';
+        var mcm = mcpcl + (crafterKindOf(c) === 'furnace' ? 'FurnaceMenu' : 'CrafterMenu');
         menuFields.push('    public static MenuType<' + mcm + '> ' + mcfid + '_MENU;');
         menuBody.push('        ' + mcfid + '_MENU = Registry.register(BuiltInRegistries.MENU, ResourceKey.create(Registries.MENU, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + c.id + '")), new ExtendedMenuType<' + mcm + ', Unit>((syncId, inventory, data) -> new ' + mcm + '(syncId, inventory), Unit.STREAM_CODEC));');
       });
@@ -3815,7 +4428,7 @@
           clientImports.push('import ' + pkg + '.StorageMenu;');
         }
         crafters.forEach(function (c) {
-          clientImports.push('import ' + pkg + '.' + pascal(c.id) + 'CrafterMenu;');
+          clientImports.push('import ' + pkg + '.' + pascal(c.id) + (crafterKindOf(c) === 'furnace' ? 'FurnaceMenu;' : 'CrafterMenu;'));
         });
       }
       if (mobs.length) {
@@ -3915,6 +4528,7 @@
       }
 
       crafters.forEach(function (c) {
+        if (crafterKindOf(c) === 'furnace') return;
         var scpcl = pascal(c.id);
         var scmenu = scpcl + 'CrafterMenu';
         var scscreen = scpcl + 'CrafterScreen';
@@ -4064,6 +4678,57 @@
           '    }\n' +
           '}\n');
         clientInitLines.push('        Registry.register(BuiltInClientRegistries.MENU_SCREEN, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + c.id + '"), (MenuScreens.ScreenConstructor<' + scmenu + ', ' + scscreen + '>) (menu, inventory, title) -> new ' + scscreen + '(menu, inventory, title));');
+      });
+
+      crafters.forEach(function (c) {
+        if (crafterKindOf(c) !== 'furnace') return;
+        var fcpcl = pascal(c.id);
+        var fcmenu = fcpcl + 'FurnaceMenu';
+        var fcscreen = fcpcl + 'FurnaceScreen';
+        add(cp + fcscreen + '.java', [
+          'package ' + pkg + '.client;',
+          '',
+          'import net.minecraft.client.gui.GuiGraphicsExtractor;',
+          'import net.minecraft.client.gui.GuiPipeline;',
+          'import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;',
+          'import net.minecraft.network.chat.Component;',
+          'import net.minecraft.resources.Identifier;',
+          'import net.minecraft.util.Mth;',
+          'import net.minecraft.world.entity.player.Inventory;',
+          'import ' + pkg + '.' + fcmenu + ';',
+          '',
+          'public class ' + fcscreen + ' extends AbstractContainerScreen<' + fcmenu + '> {',
+          '    private static final Identifier TEXTURE = Identifier.withDefaultNamespace("textures/gui/container/furnace.png");',
+          '    private static final Identifier LIT_PROGRESS_SPRITE = Identifier.withDefaultNamespace("container/furnace/lit_progress");',
+          '    private static final Identifier BURN_PROGRESS_SPRITE = Identifier.withDefaultNamespace("container/furnace/burn_progress");',
+          '',
+          '    public ' + fcscreen + '(' + fcmenu + ' menu, Inventory inventory, Component title) {',
+          '        super(menu, inventory, title, 176, 166);',
+          '    }',
+          '',
+          '    @Override',
+          '    protected void init() {',
+          '        super.init();',
+          '        this.titleLabelX = (this.imageWidth - this.font.width(this.title)) / 2;',
+          '    }',
+          '',
+          '    @Override',
+          '    public void extractBackground(GuiGraphicsExtractor graphics) {',
+          '        super.extractBackground(graphics);',
+          '        int x = this.leftPos;',
+          '        int y = this.topPos;',
+          '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, x, y, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);',
+          '        if (this.menu.isLit()) {',
+          '            int lit = Mth.ceil(this.menu.getLitProgress() * 13.0F) + 1;',
+          '            graphics.blitSprite(GuiPipeline.TEXTURED, LIT_PROGRESS_SPRITE, 14, 14, 0, 14 - lit, x + 56, y + 36 + 14 - lit, 14, lit);',
+          '        }',
+          '        int burn = Mth.ceil(this.menu.getBurnProgress() * 24.0F);',
+          '        graphics.blitSprite(GuiPipeline.TEXTURED, BURN_PROGRESS_SPRITE, 24, 16, 0, 0, x + 79, y + 34, burn, 16);',
+          '    }',
+          '}',
+          ''
+        ].join('\n'));
+        clientInitLines.push('        Registry.register(BuiltInClientRegistries.MENU_SCREEN, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + c.id + '"), (MenuScreens.ScreenConstructor<' + fcmenu + ', ' + fcscreen + '>) (menu, inventory, title) -> new ' + fcscreen + '(menu, inventory, title));');
       });
 
       add(cp + clientClassName + '.java',

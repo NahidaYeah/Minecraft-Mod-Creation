@@ -2903,6 +2903,23 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
   function javaStr(s) {
     return '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t') + '"';
   }
+  function crafterKindOf(c) {
+    return c && c.kind === 'furnace' ? 'furnace' : 'crafting';
+  }
+  function crafterBurnSpeed(c) {
+    var v = c && c.burnSpeed !== undefined && c.burnSpeed !== null && c.burnSpeed !== '' ? Number(c.burnSpeed) : 1;
+    return isFinite(v) && v > 0 ? v : 1;
+  }
+  function stationRecipeIngredient(r) {
+    if (!r) return '';
+    if (typeof r.ingredient === 'string' && r.ingredient.trim()) return r.ingredient.trim();
+    var pat = Array.isArray(r.pattern) ? r.pattern : [];
+    if (pat.length === 1 && typeof pat[0] === 'string' && pat[0].length === 1 && pat[0] !== ' ') {
+      var v = (r.key || {})[pat[0]];
+      return typeof v === 'string' ? v.trim() : '';
+    }
+    return '';
+  }
 
   // ---------------------------------------------------------------- tool / weapon helpers
   function toolTypeIsExclusive(type) { return !!(TOOL_TYPE_MAP[type] && TOOL_TYPE_MAP[type].exclusive); }
@@ -3221,40 +3238,48 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
 
     var crafterMap = {};
     crafters.forEach(function (c, i) {
-      var label = '合成台 ' + (c.id || ('#' + (i + 1)));
+      var kind = crafterKindOf(c);
+      var label = (kind === 'furnace' ? '熔炉 ' : '合成台 ') + (c.id || ('#' + (i + 1)));
       claimBlockId(c.id, label);
       claimItemId(c.id, label + '（方块物品）');
+      if (c.kind !== undefined && c.kind !== null && c.kind !== '' && c.kind !== 'crafting' && c.kind !== 'furnace') errors.push(label + ' 方块类型无效');
       if (!c.name || !String(c.name).trim()) errors.push(label + ' 缺少显示名称');
       if (!hasBytes(c.texture)) errors.push(label + ' 需要上传方块材质 PNG');
       validateFaceTextures(errors, c.faceTextures, label);
-      var cols = strictInt(c.cols, 3);
-      var rows = strictInt(c.rows, 3);
-      if (!(cols >= 1 && cols <= 6)) errors.push(label + ' 网格列数需为 1-6 的整数');
-      if (!(rows >= 1 && rows <= 5)) errors.push(label + ' 网格行数需为 1-5 的整数');
-      var gx = strictInt(c.gridX, 30);
-      var gy = strictInt(c.gridY, 17);
-      var rx = strictInt(c.resultX, 124);
-      var ry = strictInt(c.resultY, 35);
-      var coordsOk = [gx, gy, rx, ry].every(function (v) { return Number.isFinite(v) && v >= 8; });
-      if (!coordsOk) errors.push(label + ' GUI 坐标无效（需为不小于 8 的整数）');
-      if (coordsOk && cols >= 1 && cols <= 6 && rows >= 1 && rows <= 5) {
-        var compactGrid = rows >= 4;
-        var gridStep = rows >= 5 ? 11 : (rows === 4 ? 14 : 18);
-        if (gx + cols * gridStep > 168) errors.push(label + ' 网格超出 GUI 宽度（X + 列数×' + gridStep + ' 需 ≤ 168）');
-        if (compactGrid) {
-          var maxGridY = 73 - rows * gridStep;
-          if (gy < 15 || gy > maxGridY) errors.push(label + ' ' + rows + ' 行紧凑网格的 Y 需在 15-' + maxGridY + ' 之间（避免遮挡标题与物品栏文字）');
-        } else if (gy + rows * 18 > 84) {
-          errors.push(label + ' 网格超出 GUI 上半区（Y + 行数×18 需 ≤ 84，避免遮挡玩家背包）');
+      if (kind === 'furnace') {
+        var burnSpeed = c.burnSpeed === undefined || c.burnSpeed === null || c.burnSpeed === '' ? 1 : Number(c.burnSpeed);
+        if (!isFinite(burnSpeed) || burnSpeed < 0.1 || burnSpeed > 20) errors.push(label + ' 燃烧速度倍率需为 0.1-20 之间的数字');
+        if (isId(c.id)) crafterMap[c.id] = { kind: 'furnace', cols: 1, rows: 1, burnSpeed: burnSpeed };
+      } else {
+        var cols = strictInt(c.cols, 3);
+        var rows = strictInt(c.rows, 3);
+        if (!(cols >= 1 && cols <= 6)) errors.push(label + ' 网格列数需为 1-6 的整数');
+        if (!(rows >= 1 && rows <= 5)) errors.push(label + ' 网格行数需为 1-5 的整数');
+        var gx = strictInt(c.gridX, 30);
+        var gy = strictInt(c.gridY, 17);
+        var rx = strictInt(c.resultX, 124);
+        var ry = strictInt(c.resultY, 35);
+        var coordsOk = [gx, gy, rx, ry].every(function (v) { return Number.isFinite(v) && v >= 8; });
+        if (!coordsOk) errors.push(label + ' GUI 坐标无效（需为不小于 8 的整数）');
+        if (coordsOk && cols >= 1 && cols <= 6 && rows >= 1 && rows <= 5) {
+          var compactGrid = rows >= 4;
+          var gridStep = rows >= 5 ? 11 : (rows === 4 ? 14 : 18);
+          if (gx + cols * gridStep > 168) errors.push(label + ' 网格超出 GUI 宽度（X + 列数×' + gridStep + ' 需 ≤ 168）');
+          if (compactGrid) {
+            var maxGridY = 73 - rows * gridStep;
+            if (gy < 15 || gy > maxGridY) errors.push(label + ' ' + rows + ' 行紧凑网格的 Y 需在 15-' + maxGridY + ' 之间（避免遮挡标题与物品栏文字）');
+          } else if (gy + rows * 18 > 84) {
+            errors.push(label + ' 网格超出 GUI 上半区（Y + 行数×18 需 ≤ 84，避免遮挡玩家背包）');
+          }
+          if (rx + 18 > 168 || ry + 18 > 84) errors.push(label + ' 产物槽超出 GUI 上半区（X+18 ≤ 168，Y+18 ≤ 84）');
+          if (gx < rx + 18 && rx < gx + cols * gridStep && gy < ry + 18 && ry < gy + rows * gridStep) errors.push(label + ' 产物槽与合成网格重叠，请调整坐标');
         }
-        if (rx + 18 > 168 || ry + 18 > 84) errors.push(label + ' 产物槽超出 GUI 上半区（X+18 ≤ 168，Y+18 ≤ 84）');
-        if (gx < rx + 18 && rx < gx + cols * gridStep && gy < ry + 18 && ry < gy + rows * gridStep) errors.push(label + ' 产物槽与合成网格重叠，请调整坐标');
+        if (isId(c.id)) crafterMap[c.id] = { kind: 'crafting', cols: clamp(intOr(c.cols, 3), 1, 6), rows: clamp(intOr(c.rows, 3), 1, 5) };
       }
       var hardness = c.hardness === undefined || c.hardness === '' ? 2.5 : Number(c.hardness);
       var resistance = c.resistance === undefined || c.resistance === '' ? 2.5 : Number(c.resistance);
       if (!isFinite(hardness) || hardness < 0) errors.push(label + ' 硬度不能为负');
       if (!isFinite(resistance) || resistance < 0) errors.push(label + ' 抗爆性不能为负');
-      if (isId(c.id)) crafterMap[c.id] = { cols: clamp(intOr(c.cols, 3), 1, 6), rows: clamp(intOr(c.rows, 3), 1, 5) };
     });
 
     rituals.forEach(function (rt, i) {
@@ -3353,10 +3378,21 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       if (r.type === 'crafting_shaped') {
         checkPattern(label, r, 3, 3);
       } else if (r.type === 'station') {
-        var stCfg = crafterMap[String(r.station || '').trim()];
-        if (!String(r.station || '').trim()) errors.push(label + ' 未选择自定义合成台');
-        else if (!stCfg) errors.push(label + ' 引用的自定义合成台不存在: ' + r.station);
-        else checkPattern(label, r, stCfg.cols, stCfg.rows);
+        var stationId = String(r.station || '').trim();
+        var stCfg = crafterMap[stationId];
+        if (!stationId) errors.push(label + ' 未选择自定义合成台或熔炉');
+        else if (!stCfg) errors.push(label + ' 引用的自定义合成台或熔炉不存在: ' + r.station);
+        else if (stCfg.kind === 'furnace') {
+          var furnaceIng = stationRecipeIngredient(r);
+          if (!furnaceIng) errors.push(label + ' 熔炉配方缺少原料 ID');
+          else if (!isMcId(furnaceIng)) errors.push(label + ' 熔炉配方原料 ID 无效: ' + furnaceIng);
+          var fpat = Array.isArray(r.pattern) ? r.pattern : [];
+          if (fpat.length > 1 || fpat.some(function (row) { return typeof row === 'string' && row.replace(/ /g, '').length > 1; })) {
+            errors.push(label + ' 熔炉配方只能使用 1 种原料');
+          }
+        } else {
+          checkPattern(label, r, stCfg.cols, stCfg.rows);
+        }
       } else if (r.type === 'crafting_shapeless') {
         if (!r.ingredients || !r.ingredients.length) errors.push(label + ' 无序合成至少需要一个材料');
         else r.ingredients.forEach(function (ing) { if (!isMcId(ing)) errors.push(label + ' 材料 ID 无效: ' + ing); });
@@ -4567,10 +4603,11 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
     crafters.forEach(function (c) {
       var cfid2 = field(c.id);
       var cpcl = pascal(c.id);
+      var ckind2 = crafterKindOf(c);
       blockFields.push('    public static Block ' + cfid2 + ';');
       blockFields.push('    public static BlockItem ' + cfid2 + '_ITEM;');
       var clayout = crafterLayout(c);
-      if (!isDefaultCrafterLayout(c)) {
+      if (ckind2 !== 'furnace' && !isDefaultCrafterLayout(c)) {
         addBytes('src/main/resources/assets/' + ns + '/textures/gui/container/' + c.id + '.png',
           buildCrafterGuiPng(clayout.cols, clayout.rows, clayout.gridX, clayout.gridY, clayout.resultX, clayout.resultY));
       }
@@ -4585,9 +4622,10 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       var cprops = propsExpr(c.id, {
         hardness: Math.max(0, c.hardness === undefined || c.hardness === '' ? 2.5 : Number(c.hardness)),
         resistance: Math.max(0, c.resistance === undefined || c.resistance === '' ? 2.5 : Number(c.resistance)),
-        sound: c.sound || 'wood', light: 0, requiresTool: false, extra: []
+        sound: c.sound || (ckind2 === 'furnace' ? 'stone' : 'wood'), light: 0, requiresTool: false, extra: []
       });
-      blockBody.push('        ' + cfid2 + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + c.id + '"), new ' + cpcl + 'CrafterBlock(' + cprops + '));');
+      var cblockClass2 = cpcl + (ckind2 === 'furnace' ? 'FurnaceBlock' : 'CrafterBlock');
+      blockBody.push('        ' + cfid2 + ' = Registry.register(BuiltInRegistries.BLOCK, blockKey("' + c.id + '"), new ' + cblockClass2 + '(' + cprops + '));');
       blockBody.push('        ' + cfid2 + '_ITEM = registerBlockItem("' + c.id + '", ' + cfid2 + ');');
     });
 
@@ -5362,6 +5400,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
 
     // ---------------- custom crafters (java files)
     crafters.forEach(function (c) {
+      if (crafterKindOf(c) === 'furnace') return;
       var cfid = field(c.id);
       var cpcl = pascal(c.id);
       var cmenu = cpcl + 'CrafterMenu';
@@ -5790,6 +5829,579 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
         '}\n');
     });
 
+    // ---------------- custom furnaces (java files)
+    crafters.forEach(function (c) {
+      if (crafterKindOf(c) !== 'furnace') return;
+      var ffid = field(c.id);
+      var fpcl = pascal(c.id);
+      var fblock = fpcl + 'FurnaceBlock';
+      var fbe = fpcl + 'FurnaceBlockEntity';
+      var fmenu = fpcl + 'FurnaceMenu';
+      var burnSpeed = clamp(crafterBurnSpeed(c), 0.1, 20);
+      var fRecipes = recipes.filter(function (r) { return r.type === 'station' && String(r.station || '').trim() === c.id; });
+      var inArr = fRecipes.map(function (r) { return javaStr(stationRecipeIngredient(r)); }).join(', ');
+      var outArr = fRecipes.map(function (r) { return javaStr((r.result || {}).id || 'minecraft:air'); }).join(', ');
+      var cntArr = fRecipes.map(function (r) { return String(clamp(ji((r.result || {}).count, 1), 1, 64)); }).join(', ');
+
+      add('src/main/java/' + pkgPath + '/' + fblock + '.java', [
+        'package ' + pkg + ';',
+        '',
+        'import net.minecraft.core.BlockPos;',
+        'import net.minecraft.core.Direction;',
+        'import net.minecraft.server.level.ServerLevel;',
+        'import net.minecraft.world.InteractionResult;',
+        'import net.minecraft.world.entity.player.Player;',
+        'import net.minecraft.world.item.context.BlockPlaceContext;',
+        'import net.minecraft.world.level.Level;',
+        'import net.minecraft.world.level.block.BaseEntityBlock;',
+        'import net.minecraft.world.level.block.Block;',
+        'import net.minecraft.world.level.block.entity.BlockEntity;',
+        'import net.minecraft.world.level.block.entity.BlockEntityTicker;',
+        'import net.minecraft.world.level.block.entity.BlockEntityType;',
+        'import net.minecraft.world.level.block.state.BlockBehaviour;',
+        'import net.minecraft.world.level.block.state.BlockState;',
+        'import net.minecraft.world.level.block.state.StateDefinition;',
+        'import net.minecraft.world.level.block.state.properties.BlockStateProperties;',
+        'import net.minecraft.world.level.block.state.properties.EnumProperty;',
+        'import net.minecraft.world.phys.BlockHitResult;',
+        '',
+        'public class ' + fblock + ' extends BaseEntityBlock {',
+        '    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;',
+        '',
+        '    public ' + fblock + '(BlockBehaviour.Properties properties) {',
+        '        super(properties);',
+        '        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));',
+        '    }',
+        '',
+        '    @Override',
+        '    public BlockState getStateForPlacement(BlockPlaceContext context) {',
+        '        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());',
+        '    }',
+        '',
+        '    @Override',
+        '    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {',
+        '        builder.add(FACING);',
+        '    }',
+        '',
+        '    @Override',
+        '    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {',
+        '        return new ' + fbe + '(pos, state);',
+        '    }',
+        '',
+        '    @Override',
+        '    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {',
+        '        if (level.isClientSide()) {',
+        '            return null;',
+        '        }',
+        '        ServerLevel serverLevel = (ServerLevel) level;',
+        '        return createTickerHelper(type, ModBlockEntities.' + ffid + '_ENTITY, (tickLevel, tickPos, tickState, furnace) -> ' + fbe + '.serverTick(serverLevel, tickPos, tickState, furnace));',
+        '    }',
+        '',
+        '    @Override',
+        '    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {',
+        '        if (!level.isClientSide()) {',
+        '            BlockEntity blockEntity = level.getBlockEntity(pos);',
+        '            if (blockEntity instanceof ' + fbe + ' furnace) {',
+        '                player.openMenu(furnace);',
+        '            }',
+        '        }',
+        '        return InteractionResult.SUCCESS;',
+        '    }',
+        '}',
+        ''
+      ].join('\n'));
+
+      add('src/main/java/' + pkgPath + '/' + fbe + '.java', [
+        'package ' + pkg + ';',
+        '',
+        'import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;',
+        'import net.minecraft.core.BlockPos;',
+        'import net.minecraft.core.NonNullList;',
+        'import net.minecraft.core.component.DataComponents;',
+        'import net.minecraft.core.registries.BuiltInRegistries;',
+        'import net.minecraft.network.chat.Component;',
+        'import net.minecraft.resources.Identifier;',
+        'import net.minecraft.server.level.ServerLevel;',
+        'import net.minecraft.server.level.ServerPlayer;',
+        'import net.minecraft.util.Unit;',
+        'import net.minecraft.world.ContainerHelper;',
+        'import net.minecraft.world.Containers;',
+        'import net.minecraft.world.entity.player.Inventory;',
+        'import net.minecraft.world.inventory.AbstractContainerMenu;',
+        'import net.minecraft.world.inventory.ContainerData;',
+        'import net.minecraft.world.inventory.ContainerLevelAccess;',
+        'import net.minecraft.world.item.Item;',
+        'import net.minecraft.world.item.ItemStack;',
+        'import net.minecraft.world.item.ItemStackTemplate;',
+        'import net.minecraft.world.item.Items;',
+        'import net.minecraft.world.item.component.CookingFuel;',
+        'import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;',
+        'import net.minecraft.world.level.block.state.BlockState;',
+        'import net.minecraft.world.level.storage.ValueInput;',
+        'import net.minecraft.world.level.storage.ValueOutput;',
+        'import net.minecraft.world.level.storage.loot.providers.number.floats.ResolvableFloat;',
+        'import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt;',
+        '',
+        'public class ' + fbe + ' extends BaseContainerBlockEntity implements ExtendedMenuProvider<Unit> {',
+        '    public static final int SLOT_INPUT = 0;',
+        '    public static final int SLOT_FUEL = 1;',
+        '    public static final int SLOT_RESULT = 2;',
+        '    public static final int SLOT_COUNT = 3;',
+        '    public static final float BURN_SPEED = ' + jf(burnSpeed) + ';',
+        '    private static final int BASE_COOK_TIME = 200;',
+        '    private static final String[] RECIPE_INPUTS = new String[] { ' + inArr + ' };',
+        '    private static final String[] RECIPE_OUTPUTS = new String[] { ' + outArr + ' };',
+        '    private static final int[] RECIPE_COUNTS = new int[] { ' + cntArr + ' };',
+        '',
+        '    private NonNullList<ItemStack> items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);',
+        '    private int litTimeRemaining;',
+        '    private int litTotalTime;',
+        '    private int cookingProgress;',
+        '    private int cookingTotalTime;',
+        '    private float fuelSpeedMultiplier = 1.0F;',
+        '    private final ContainerData dataAccess = new ContainerData() {',
+        '        @Override',
+        '        public int get(int index) {',
+        '            return switch (index) {',
+        '                case 0 -> ' + fbe + '.this.litTimeRemaining;',
+        '                case 1 -> ' + fbe + '.this.litTotalTime;',
+        '                case 2 -> ' + fbe + '.this.cookingProgress;',
+        '                case 3 -> ' + fbe + '.this.cookingTotalTime;',
+        '                default -> 0;',
+        '            };',
+        '        }',
+        '',
+        '        @Override',
+        '        public void set(int index, int value) {',
+        '            switch (index) {',
+        '                case 0 -> ' + fbe + '.this.litTimeRemaining = value;',
+        '                case 1 -> ' + fbe + '.this.litTotalTime = value;',
+        '                case 2 -> ' + fbe + '.this.cookingProgress = value;',
+        '                case 3 -> ' + fbe + '.this.cookingTotalTime = value;',
+        '                default -> { }',
+        '            }',
+        '        }',
+        '',
+        '        @Override',
+        '        public int getCount() {',
+        '            return 4;',
+        '        }',
+        '    };',
+        '',
+        '    public ' + fbe + '(BlockPos pos, BlockState state) {',
+        '        super(ModBlockEntities.' + ffid + '_ENTITY, pos, state);',
+        '    }',
+        '',
+        '    @Override',
+        '    protected Component getDefaultName() {',
+        '        return Component.translatable("container.' + ns + '.' + c.id + '");',
+        '    }',
+        '',
+        '    @Override',
+        '    protected NonNullList<ItemStack> getItems() {',
+        '        return this.items;',
+        '    }',
+        '',
+        '    @Override',
+        '    protected void setItems(NonNullList<ItemStack> items) {',
+        '        this.items = items;',
+        '    }',
+        '',
+        '    @Override',
+        '    public int getContainerSize() {',
+        '        return SLOT_COUNT;',
+        '    }',
+        '',
+        '    @Override',
+        '    protected void loadAdditional(ValueInput input) {',
+        '        super.loadAdditional(input);',
+        '        this.items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);',
+        '        ContainerHelper.loadAllItems(input, this.items);',
+        '        this.cookingProgress = input.getIntOr("cooking_time_spent", 0);',
+        '        this.cookingTotalTime = input.getIntOr("cooking_total_time", 0);',
+        '        this.litTimeRemaining = input.getIntOr("lit_time_remaining", 0);',
+        '        this.litTotalTime = input.getIntOr("lit_total_time", 0);',
+        '        this.fuelSpeedMultiplier = input.getFloatOr("speed_multiplier", 1.0F);',
+        '    }',
+        '',
+        '    @Override',
+        '    protected void saveAdditional(ValueOutput output) {',
+        '        super.saveAdditional(output);',
+        '        output.putInt("cooking_time_spent", this.cookingProgress);',
+        '        output.putInt("cooking_total_time", this.cookingTotalTime);',
+        '        output.putInt("lit_time_remaining", this.litTimeRemaining);',
+        '        output.putInt("lit_total_time", this.litTotalTime);',
+        '        output.putFloat("speed_multiplier", this.fuelSpeedMultiplier);',
+        '        ContainerHelper.saveAllItems(output, this.items);',
+        '    }',
+        '',
+        '    @Override',
+        '    public void setItem(int slot, ItemStack stack) {',
+        '        ItemStack previous = slot >= 0 && slot < SLOT_COUNT ? this.items.get(slot) : ItemStack.EMPTY;',
+        '        boolean sameInput = slot == SLOT_INPUT && !stack.isEmpty() && ItemStack.isSameItemSameComponents(previous, stack);',
+        '        super.setItem(slot, stack);',
+        '        if (slot == SLOT_INPUT && !sameInput && this.level instanceof ServerLevel) {',
+        '            this.cookingTotalTime = this.currentCookTime();',
+        '            this.cookingProgress = 0;',
+        '            this.setChanged();',
+        '        }',
+        '    }',
+        '',
+        '    @Override',
+        '    public boolean canPlaceItem(int slot, ItemStack stack) {',
+        '        if (slot == SLOT_RESULT) {',
+        '            return false;',
+        '        }',
+        '        if (slot == SLOT_FUEL) {',
+        '            ItemStack existing = this.items.get(SLOT_FUEL);',
+        '            return stack.has(DataComponents.COOKING_FUEL) || (stack.is(Items.BUCKET) && !existing.is(Items.BUCKET));',
+        '        }',
+        '        return slot == SLOT_INPUT;',
+        '    }',
+        '',
+        '    @Override',
+        '    protected AbstractContainerMenu createMenu(int syncId, Inventory inventory) {',
+        '        return new ' + fmenu + '(syncId, inventory, this, ContainerLevelAccess.create(this.level, this.getBlockPos()), this.dataAccess);',
+        '    }',
+        '',
+        '    @Override',
+        '    public Unit getScreenOpeningData(ServerPlayer player) {',
+        '        return Unit.INSTANCE;',
+        '    }',
+        '',
+        '    public static int findRecipeIndex(ItemStack input) {',
+        '        if (input.isEmpty()) {',
+        '            return -1;',
+        '        }',
+        '        Item item = input.getItem();',
+        '        for (int i = 0; i < RECIPE_INPUTS.length; i++) {',
+        '            Item expected = BuiltInRegistries.ITEM.getValue(Identifier.parse(RECIPE_INPUTS[i]));',
+        '            if (expected != Items.AIR && expected == item) {',
+        '                return i;',
+        '            }',
+        '        }',
+        '        return -1;',
+        '    }',
+        '',
+        '    public static boolean isRecipeInput(ItemStack stack) {',
+        '        return findRecipeIndex(stack) >= 0;',
+        '    }',
+        '',
+        '    private static ItemStack resultFor(int recipe) {',
+        '        if (recipe < 0 || recipe >= RECIPE_OUTPUTS.length) {',
+        '            return ItemStack.EMPTY;',
+        '        }',
+        '        Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(RECIPE_OUTPUTS[recipe]));',
+        '        if (item == Items.AIR) {',
+        '            return ItemStack.EMPTY;',
+        '        }',
+        '        return new ItemStack(item, Math.max(1, RECIPE_COUNTS[recipe]));',
+        '    }',
+        '',
+        '    private int currentCookTime() {',
+        '        float speed = BURN_SPEED * (this.fuelSpeedMultiplier > 0.0F ? this.fuelSpeedMultiplier : 1.0F);',
+        '        if (speed <= 0.0F) {',
+        '            speed = BURN_SPEED;',
+        '        }',
+        '        return Math.max(1, (int) Math.ceil((double) BASE_COOK_TIME / (double) speed));',
+        '    }',
+        '',
+        '    private int fuelBurnDuration(ServerLevel level, ItemStack fuel) {',
+        '        int raw = ResolvableInt.getFromItem(fuel, DataComponents.COOKING_FUEL, CookingFuel::burnTime, this.getLootContext(level), 0);',
+        '        if (raw <= 0) {',
+        '            return 0;',
+        '        }',
+        '        return Math.max(1, (int) Math.ceil((double) raw / (double) BURN_SPEED));',
+        '    }',
+        '',
+        '    private float fuelSpeed(ServerLevel level, ItemStack fuel) {',
+        '        float raw = ResolvableFloat.getFromItem(fuel, DataComponents.COOKING_FUEL, CookingFuel::speedMultiplier, this.getLootContext(level), 1.0F);',
+        '        return raw > 0.0F ? raw : 1.0F;',
+        '    }',
+        '',
+        '    private boolean canBurn(ItemStack result) {',
+        '        int limit = Math.min(this.getMaxStackSize(), result.getMaxStackSize());',
+        '        if (result.getCount() > limit) {',
+        '            return false;',
+        '        }',
+        '        ItemStack output = this.items.get(SLOT_RESULT);',
+        '        if (output.isEmpty()) {',
+        '            return true;',
+        '        }',
+        '        if (!ItemStack.isSameItemSameComponents(output, result)) {',
+        '            return false;',
+        '        }',
+        '        return output.getCount() + result.getCount() <= limit;',
+        '    }',
+        '',
+        '    private void consumeFuel(ServerLevel level, BlockPos pos) {',
+        '        ItemStack fuel = this.items.get(SLOT_FUEL);',
+        '        if (fuel.isEmpty()) {',
+        '            return;',
+        '        }',
+        '        ItemStackTemplate remainder = fuel.getItem().getCraftingRemainder();',
+        '        ItemStack newFuel = fuel;',
+        '        fuel.shrink(1);',
+        '        if (remainder != null) {',
+        '            ItemStack remainderStack = remainder.create();',
+        '            if (fuel.isEmpty()) {',
+        '                newFuel = remainderStack;',
+        '            } else {',
+        '                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), remainderStack);',
+        '            }',
+        '        }',
+        '        this.items.set(SLOT_FUEL, newFuel);',
+        '    }',
+        '',
+        '    private void finishRecipe(ItemStack result) {',
+        '        ItemStack output = this.items.get(SLOT_RESULT);',
+        '        if (output.isEmpty()) {',
+        '            this.items.set(SLOT_RESULT, result.copy());',
+        '        } else if (ItemStack.isSameItemSameComponents(output, result)) {',
+        '            output.grow(result.getCount());',
+        '        }',
+        '        this.items.get(SLOT_INPUT).shrink(1);',
+        '    }',
+        '',
+        '    public static void serverTick(ServerLevel level, BlockPos pos, BlockState state, ' + fbe + ' furnace) {',
+        '        boolean changed = false;',
+        '        boolean wasLit = furnace.litTimeRemaining > 0;',
+        '        boolean lit;',
+        '        if (furnace.litTimeRemaining > 0) {',
+        '            furnace.litTimeRemaining--;',
+        '            lit = furnace.litTimeRemaining > 0;',
+        '            changed = true;',
+        '        } else {',
+        '            lit = false;',
+        '        }',
+        '        ItemStack fuel = furnace.items.get(SLOT_FUEL);',
+        '        ItemStack input = furnace.items.get(SLOT_INPUT);',
+        '        boolean hasInput = !input.isEmpty();',
+        '        boolean hasFuel = !fuel.isEmpty();',
+        '        if (lit || (hasFuel && hasInput)) {',
+        '            if (hasInput) {',
+        '                int recipe = findRecipeIndex(input);',
+        '                if (recipe >= 0) {',
+        '                    ItemStack result = resultFor(recipe);',
+        '                    if (!result.isEmpty() && furnace.canBurn(result)) {',
+        '                        if (!lit) {',
+        '                            int burn = furnace.fuelBurnDuration(level, fuel);',
+        '                            float speed = furnace.fuelSpeed(level, fuel);',
+        '                            furnace.litTimeRemaining = burn;',
+        '                            furnace.litTotalTime = burn;',
+        '                            furnace.fuelSpeedMultiplier = speed;',
+        '                            if (burn > 0) {',
+        '                                if (furnace.cookingTotalTime > 0 && furnace.cookingProgress < furnace.cookingTotalTime) {',
+        '                                    float ratio = (float) furnace.cookingProgress / (float) furnace.cookingTotalTime;',
+        '                                    furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                                    furnace.cookingProgress = (int) Math.ceil((double) (ratio * (float) furnace.cookingTotalTime));',
+        '                                } else {',
+        '                                    furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                                }',
+        '                                furnace.consumeFuel(level, pos);',
+        '                                lit = true;',
+        '                                changed = true;',
+        '                            }',
+        '                        }',
+        '                        if (lit) {',
+        '                            if (furnace.cookingTotalTime <= 0) {',
+        '                                furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                            }',
+        '                            furnace.cookingProgress++;',
+        '                            if (furnace.cookingProgress >= furnace.cookingTotalTime) {',
+        '                                furnace.cookingProgress = 0;',
+        '                                furnace.cookingTotalTime = furnace.currentCookTime();',
+        '                                furnace.finishRecipe(result);',
+        '                                changed = true;',
+        '                            }',
+        '                        } else {',
+        '                            furnace.cookingProgress = 0;',
+        '                        }',
+        '                    } else {',
+        '                        furnace.cookingProgress = 0;',
+        '                    }',
+        '                } else {',
+        '                    furnace.cookingProgress = 0;',
+        '                }',
+        '            } else {',
+        '                furnace.cookingProgress = 0;',
+        '            }',
+        '        } else if (furnace.cookingProgress > 0) {',
+        '            int cooled = Math.max(0, Math.min(furnace.cookingProgress - 2, furnace.cookingTotalTime));',
+        '            if (cooled != furnace.cookingProgress) {',
+        '                furnace.cookingProgress = cooled;',
+        '                changed = true;',
+        '            }',
+        '        }',
+        '        if (wasLit != lit) {',
+        '            changed = true;',
+        '        }',
+        '        if (changed) {',
+        '            furnace.setChanged();',
+        '        }',
+        '    }',
+        '}',
+        ''
+      ].join('\n'));
+
+      add('src/main/java/' + pkgPath + '/' + fmenu + '.java', [
+        'package ' + pkg + ';',
+        '',
+        'import net.minecraft.core.component.DataComponents;',
+        'import net.minecraft.network.chat.Component;',
+        'import net.minecraft.world.Container;',
+        'import net.minecraft.world.SimpleContainer;',
+        'import net.minecraft.world.entity.player.Inventory;',
+        'import net.minecraft.world.entity.player.Player;',
+        'import net.minecraft.world.inventory.AbstractContainerMenu;',
+        'import net.minecraft.world.inventory.ContainerData;',
+        'import net.minecraft.world.inventory.ContainerLevelAccess;',
+        'import net.minecraft.world.inventory.FurnaceResultSlot;',
+        'import net.minecraft.world.inventory.SimpleContainerData;',
+        'import net.minecraft.world.inventory.Slot;',
+        'import net.minecraft.world.item.ItemStack;',
+        'import net.minecraft.world.item.Items;',
+        '',
+        'public class ' + fmenu + ' extends AbstractContainerMenu {',
+        '    public static final int SLOT_INPUT = 0;',
+        '    public static final int SLOT_FUEL = 1;',
+        '    public static final int SLOT_RESULT = 2;',
+        '    private static final int DATA_COUNT = 4;',
+        '    private final ContainerLevelAccess access;',
+        '    private final ContainerData data;',
+        '',
+        '    public ' + fmenu + '(int syncId, Inventory inventory) {',
+        '        this(syncId, inventory, new SimpleContainer(3), ContainerLevelAccess.NULL, new SimpleContainerData(DATA_COUNT));',
+        '    }',
+        '',
+        '    public ' + fmenu + '(int syncId, Inventory inventory, Container container, ContainerLevelAccess access, ContainerData data) {',
+        '        super(ModMenus.' + ffid + '_MENU, syncId);',
+        '        checkContainerSize(container, 3);',
+        '        checkContainerDataCount(data, DATA_COUNT);',
+        '        this.access = access;',
+        '        this.data = data;',
+        '        this.addSlot(new InputSlot(container, SLOT_INPUT, 56, 17));',
+        '        this.addSlot(new FuelSlot(container, SLOT_FUEL, 56, 53));',
+        '        this.addSlot(new FurnaceResultSlot(inventory.player, container, SLOT_RESULT, 116, 35));',
+        '        this.addStandardInventorySlots(inventory, 8, 84);',
+        '        this.addDataSlots(data);',
+        '    }',
+        '',
+        '    @Override',
+        '    public boolean stillValid(Player player) {',
+        '        return stillValid(this.access, player, ModBlocks.' + ffid + ');',
+        '    }',
+        '',
+        '    public float getLitProgress() {',
+        '        int total = this.data.get(1);',
+        '        if (total == 0) {',
+        '            total = 200;',
+        '        }',
+        '        return Math.clamp((float) this.data.get(0) / (float) total, 0.0F, 1.0F);',
+        '    }',
+        '',
+        '    public float getBurnProgress() {',
+        '        int progress = this.data.get(2);',
+        '        int total = this.data.get(3);',
+        '        if (total == 0 || progress == 0) {',
+        '            return 0.0F;',
+        '        }',
+        '        return Math.clamp((float) progress / (float) total, 0.0F, 1.0F);',
+        '    }',
+        '',
+        '    public boolean isLit() {',
+        '        return this.data.get(0) > 0;',
+        '    }',
+        '',
+        '    private static boolean isFuel(ItemStack stack) {',
+        '        return stack.has(DataComponents.COOKING_FUEL);',
+        '    }',
+        '',
+        '    @Override',
+        '    public ItemStack quickMoveStack(Player player, int index) {',
+        '        if (index < 0 || index >= this.slots.size()) {',
+        '            return ItemStack.EMPTY;',
+        '        }',
+        '        Slot slot = this.slots.get(index);',
+        '        if (slot == null || !slot.hasItem()) {',
+        '            return ItemStack.EMPTY;',
+        '        }',
+        '        ItemStack stack = slot.getItem();',
+        '        ItemStack moved = stack.copy();',
+        '        if (index == SLOT_RESULT) {',
+        '            if (!this.moveItemStackTo(stack, 3, 39, true)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '            slot.onQuickCraft(stack, moved);',
+        '        } else if (index == SLOT_FUEL || index == SLOT_INPUT) {',
+        '            if (!this.moveItemStackTo(stack, 3, 39, false)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '        } else if (' + fbe + '.isRecipeInput(stack)) {',
+        '            if (!this.moveItemStackTo(stack, SLOT_INPUT, SLOT_INPUT + 1, false)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '        } else if (isFuel(stack)) {',
+        '            if (!this.moveItemStackTo(stack, SLOT_FUEL, SLOT_FUEL + 1, false)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '        } else if (index >= 3 && index < 30) {',
+        '            if (!this.moveItemStackTo(stack, 30, 39, false)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '        } else if (index >= 30 && index < 39) {',
+        '            if (!this.moveItemStackTo(stack, 3, 30, false)) {',
+        '                return ItemStack.EMPTY;',
+        '            }',
+        '        }',
+        '        if (stack.isEmpty()) {',
+        '            slot.setByPlayer(ItemStack.EMPTY);',
+        '        } else {',
+        '            slot.setChanged();',
+        '        }',
+        '        if (stack.getCount() == moved.getCount()) {',
+        '            return ItemStack.EMPTY;',
+        '        }',
+        '        slot.onTake(player, stack);',
+        '        return moved;',
+        '    }',
+        '',
+        '    private class InputSlot extends Slot {',
+        '        InputSlot(Container container, int slot, int x, int y) {',
+        '            super(container, slot, x, y, Slot.Section.INPUT);',
+        '        }',
+        '',
+        '        @Override',
+        '        public Component getNarrationName() {',
+        '            return Component.translatable("narration.slot.name.ingredient");',
+        '        }',
+        '    }',
+        '',
+        '    private class FuelSlot extends Slot {',
+        '        FuelSlot(Container container, int slot, int x, int y) {',
+        '            super(container, slot, x, y, Slot.Section.FUEL);',
+        '        }',
+        '',
+        '        @Override',
+        '        public boolean mayPlace(ItemStack stack) {',
+        '            return isFuel(stack) || stack.is(Items.BUCKET);',
+        '        }',
+        '',
+        '        @Override',
+        '        public int getMaxStackSize(ItemStack stack) {',
+        '            return stack.is(Items.BUCKET) ? 1 : super.getMaxStackSize(stack);',
+        '        }',
+        '',
+        '        @Override',
+        '        public Component getNarrationName() {',
+        '            return Component.translatable("narration.slot.name.fuel");',
+        '        }',
+        '    }',
+        '}',
+        ''
+      ].join('\n'));
+    });
+
     if (container || crafters.length) {
       var beFields = [];
       var beBody = [];
@@ -5801,8 +6413,9 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       crafters.forEach(function (c) {
         var bcfid = field(c.id);
         var bcpcl = pascal(c.id);
-        beFields.push('    public static BlockEntityType<' + bcpcl + 'CrafterBlockEntity> ' + bcfid + '_ENTITY;');
-        beBody.push('        ' + bcfid + '_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, ResourceKey.create(Registries.BLOCK_ENTITY_TYPE, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + c.id + '")), new BlockEntityType<>(' + bcpcl + 'CrafterBlockEntity::new, Set.of(ModBlocks.' + bcfid + ')));');
+        var bcbe = bcpcl + (crafterKindOf(c) === 'furnace' ? 'FurnaceBlockEntity' : 'CrafterBlockEntity');
+        beFields.push('    public static BlockEntityType<' + bcbe + '> ' + bcfid + '_ENTITY;');
+        beBody.push('        ' + bcfid + '_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, ResourceKey.create(Registries.BLOCK_ENTITY_TYPE, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + c.id + '")), new BlockEntityType<>(' + bcbe + '::new, Set.of(ModBlocks.' + bcfid + ')));');
       });
       add('src/main/java/' + pkgPath + '/ModBlockEntities.java',
         'package ' + pkg + ';\n\n' +
@@ -5830,7 +6443,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       crafters.forEach(function (c) {
         var mcfid = field(c.id);
         var mcpcl = pascal(c.id);
-        var mcm = mcpcl + 'CrafterMenu';
+        var mcm = mcpcl + (crafterKindOf(c) === 'furnace' ? 'FurnaceMenu' : 'CrafterMenu');
         menuFields.push('    public static MenuType<' + mcm + '> ' + mcfid + '_MENU;');
         menuBody.push('        ' + mcfid + '_MENU = Registry.register(BuiltInRegistries.MENU, ResourceKey.create(Registries.MENU, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + c.id + '")), new ExtendedMenuType<' + mcm + ', Unit>((syncId, inventory, data) -> new ' + mcm + '(syncId, inventory), Unit.STREAM_CODEC));');
       });
@@ -6540,7 +7153,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
           clientImports.push('import ' + pkg + '.StorageMenu;');
         }
         crafters.forEach(function (c) {
-          clientImports.push('import ' + pkg + '.' + pascal(c.id) + 'CrafterMenu;');
+          clientImports.push('import ' + pkg + '.' + pascal(c.id) + (crafterKindOf(c) === 'furnace' ? 'FurnaceMenu;' : 'CrafterMenu;'));
         });
       }
       if (mobs.length) {
@@ -6640,6 +7253,7 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       }
 
       crafters.forEach(function (c) {
+        if (crafterKindOf(c) === 'furnace') return;
         var scpcl = pascal(c.id);
         var scmenu = scpcl + 'CrafterMenu';
         var scscreen = scpcl + 'CrafterScreen';
@@ -6789,6 +7403,57 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
           '    }\n' +
           '}\n');
         clientInitLines.push('        Registry.register(BuiltInClientRegistries.MENU_SCREEN, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + c.id + '"), (MenuScreens.ScreenConstructor<' + scmenu + ', ' + scscreen + '>) (menu, inventory, title) -> new ' + scscreen + '(menu, inventory, title));');
+      });
+
+      crafters.forEach(function (c) {
+        if (crafterKindOf(c) !== 'furnace') return;
+        var fcpcl = pascal(c.id);
+        var fcmenu = fcpcl + 'FurnaceMenu';
+        var fcscreen = fcpcl + 'FurnaceScreen';
+        add(cp + fcscreen + '.java', [
+          'package ' + pkg + '.client;',
+          '',
+          'import net.minecraft.client.gui.GuiGraphicsExtractor;',
+          'import net.minecraft.client.gui.GuiPipeline;',
+          'import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;',
+          'import net.minecraft.network.chat.Component;',
+          'import net.minecraft.resources.Identifier;',
+          'import net.minecraft.util.Mth;',
+          'import net.minecraft.world.entity.player.Inventory;',
+          'import ' + pkg + '.' + fcmenu + ';',
+          '',
+          'public class ' + fcscreen + ' extends AbstractContainerScreen<' + fcmenu + '> {',
+          '    private static final Identifier TEXTURE = Identifier.withDefaultNamespace("textures/gui/container/furnace.png");',
+          '    private static final Identifier LIT_PROGRESS_SPRITE = Identifier.withDefaultNamespace("container/furnace/lit_progress");',
+          '    private static final Identifier BURN_PROGRESS_SPRITE = Identifier.withDefaultNamespace("container/furnace/burn_progress");',
+          '',
+          '    public ' + fcscreen + '(' + fcmenu + ' menu, Inventory inventory, Component title) {',
+          '        super(menu, inventory, title, 176, 166);',
+          '    }',
+          '',
+          '    @Override',
+          '    protected void init() {',
+          '        super.init();',
+          '        this.titleLabelX = (this.imageWidth - this.font.width(this.title)) / 2;',
+          '    }',
+          '',
+          '    @Override',
+          '    public void extractBackground(GuiGraphicsExtractor graphics) {',
+          '        super.extractBackground(graphics);',
+          '        int x = this.leftPos;',
+          '        int y = this.topPos;',
+          '        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, x, y, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);',
+          '        if (this.menu.isLit()) {',
+          '            int lit = Mth.ceil(this.menu.getLitProgress() * 13.0F) + 1;',
+          '            graphics.blitSprite(GuiPipeline.TEXTURED, LIT_PROGRESS_SPRITE, 14, 14, 0, 14 - lit, x + 56, y + 36 + 14 - lit, 14, lit);',
+          '        }',
+          '        int burn = Mth.ceil(this.menu.getBurnProgress() * 24.0F);',
+          '        graphics.blitSprite(GuiPipeline.TEXTURED, BURN_PROGRESS_SPRITE, 24, 16, 0, 0, x + 79, y + 34, burn, 16);',
+          '    }',
+          '}',
+          ''
+        ].join('\n'));
+        clientInitLines.push('        Registry.register(BuiltInClientRegistries.MENU_SCREEN, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, "' + c.id + '"), (MenuScreens.ScreenConstructor<' + fcmenu + ', ' + fcscreen + '>) (menu, inventory, title) -> new ' + fcscreen + '(menu, inventory, title));');
       });
 
       add(cp + clientClassName + '.java',
@@ -7119,6 +7784,10 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
   ];
   var RECIPE_TYPE_LABEL = {};
   RECIPE_TYPES.forEach(function (t) { RECIPE_TYPE_LABEL[t.value] = t.label; });
+  var CRAFTER_KIND_OPTS = [
+    { value: 'crafting', label: '合成台（工作台网格）' },
+    { value: 'furnace', label: '熔炉（烧制 + 燃料）' }
+  ];
 
   var VANILLA_ITEMS = {
     'minecraft:stick': '木棍', 'minecraft:iron_ingot': '铁锭', 'minecraft:gold_ingot': '金锭', 'minecraft:diamond': '钻石', 'minecraft:emerald': '绿宝石',
@@ -8116,7 +8785,18 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     for (var i = 0; i < list.length; i++) if (String(list[i].id || '').trim() === String(id || '').trim()) return list[i];
     return null;
   }
+  function crafterKind(c) {
+    return c && c.kind === 'furnace' ? 'furnace' : 'crafting';
+  }
+  function crafterKindLabel(c) {
+    return crafterKind(c) === 'furnace' ? '熔炉' : '合成台';
+  }
+  function crafterBurnSpeed(c) {
+    var v = c && c.burnSpeed !== undefined && c.burnSpeed !== null && c.burnSpeed !== '' ? Number(c.burnSpeed) : 1;
+    return isFinite(v) && v > 0 ? v : 1;
+  }
   function crafterDims(c) {
+    if (crafterKind(c) === 'furnace') return { cols: 1, rows: 1 };
     return { cols: Math.max(1, Math.min(6, Math.round(numOr(c && c.cols, 3)))), rows: Math.max(1, Math.min(5, Math.round(numOr(c && c.rows, 3)))) };
   }
   var RECIPE_SINGLE_TYPES = { crafting_shapeless: 1, smelting: 1, blasting: 1, smoking: 1, stonecutting: 1 };
@@ -8342,11 +9022,17 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           o.pattern = d.pattern; o.key = d.key;
         } else if (r.type === 'station') {
           var stKey = 'station:' + String(r.station || '').trim();
-          var dims = recipeGridDims(r, stKey);
-          var ds = deriveShapedN(ensureRecipeGrid(r, stKey), dims.cols, dims.rows);
+          var stCells = ensureRecipeGrid(r, stKey);
+          var stCrafter = findCrafter(r.station);
           o.type = 'station';
           o.station = String(r.station || '').trim();
-          o.pattern = ds.pattern; o.key = ds.key;
+          if (crafterKind(stCrafter) === 'furnace') {
+            o.ingredient = String(stCells[0] || '').trim();
+          } else {
+            var dims = recipeGridDims(r, stKey);
+            var ds = deriveShapedN(stCells, dims.cols, dims.rows);
+            o.pattern = ds.pattern; o.key = ds.key;
+          }
         } else if (r.type === 'crafting_shapeless') {
           o.ingredients = ensureRecipeGrid(r, 'crafting_shapeless').map(function (s) { return String(s || '').trim(); }).filter(Boolean);
         } else if (r.type === 'stonecutting') {
@@ -8409,13 +9095,16 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
       } : null,
       crafters: (S.crafters || []).map(function (c) {
         var cd = crafterDims(c);
+        var kind = crafterKind(c);
+        var burnRaw = c.burnSpeed === undefined || c.burnSpeed === null || c.burnSpeed === '' ? 1 : Number(c.burnSpeed);
         return {
-          id: String(c.id || '').trim(), name: c.name || '', texture: c.texture ? c.texture.bytes : null,
+          id: String(c.id || '').trim(), name: c.name || '', kind: kind, texture: c.texture ? c.texture.bytes : null,
           faceTextures: uploadBytesMap(c.faceTextures),
           cols: cd.cols, rows: cd.rows,
           gridX: Math.round(numOr(c.gridX, 30)), gridY: Math.round(numOr(c.gridY, 17)),
           resultX: Math.round(numOr(c.resultX, 124)), resultY: Math.round(numOr(c.resultY, 35)),
-          hardness: numOr(c.hardness, 2.5), resistance: numOr(c.resistance, 2.5), sound: c.sound || 'wood'
+          burnSpeed: kind === 'furnace' ? (isFinite(burnRaw) ? burnRaw : 0) : undefined,
+          hardness: numOr(c.hardness, 2.5), resistance: numOr(c.resistance, 2.5), sound: c.sound || (kind === 'furnace' ? 'stone' : 'wood')
         };
       }),
       rituals: (S.rituals || []).map(function (rt) {
@@ -9091,7 +9780,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     if (!recipeListEl) return;
     recipeListEl.replaceChildren();
     if (!S.recipes.length) {
-      recipeListEl.appendChild(emptyState('还没有配方。支持有序合成（3×3 网格）、自定义合成台配方、无序合成、熔炼、高炉、烟熏炉、切石机，产物可为本模组或原版物品。', '+', '添加配方', function () { addRecipe(); }));
+      recipeListEl.appendChild(emptyState('还没有配方。支持有序合成（3×3 网格）、自定义合成台 / 熔炉配方、无序合成、熔炼、高炉、烟熏炉、切石机，产物可为本模组或原版物品。', '+', '添加配方', function () { addRecipe(); }));
     } else {
       S.recipes.forEach(function (r) { recipeListEl.appendChild(recipeCard(r)); });
     }
@@ -9118,12 +9807,13 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     var isShaped = r.type === 'crafting_shaped';
     var isStationReady = isStation && !!stationCrafter;
     var isMissingStation = isStation && !stationCrafter;
+    var isFurnaceStation = isStationReady && crafterKind(stationCrafter) === 'furnace';
     if (!isMissingStation) {
       ensureRecipeGrid(r, recipeInterfaceKey(r));
       syncRecipeLegacy(r);
     }
     var typeLabel = isStation
-      ? (stationCrafter ? '合成台 · ' + (stationCrafter.name || stationCrafter.id) : '自定义合成台')
+      ? (stationCrafter ? crafterKindLabel(stationCrafter) + ' · ' + (stationCrafter.name || stationCrafter.id) : '自定义功能方块')
       : (RECIPE_TYPE_LABEL[r.type] || r.type);
 
     var typeSelect = h('select', { class: 'recipe-type-select', title: '选择配方类型' });
@@ -9131,10 +9821,10 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
       typeSelect.appendChild(h('option', { value: t.value, text: t.label }));
     });
     (S.crafters || []).forEach(function (c) {
-      typeSelect.appendChild(h('option', { value: 'station:' + (c.id || ''), text: '合成台 · ' + (c.name || c.id) }));
+      typeSelect.appendChild(h('option', { value: 'station:' + (c.id || ''), text: crafterKindLabel(c) + ' · ' + (c.name || c.id) }));
     });
     if (isStation && !stationCrafter) {
-      typeSelect.appendChild(h('option', { value: 'station:' + (r.station || ''), text: '合成台 · ' + (r.station || '未指定') + '（不可用）' }));
+      typeSelect.appendChild(h('option', { value: 'station:' + (r.station || ''), text: '自定义功能方块 · ' + (r.station || '未指定') + '（不可用）' }));
     }
     typeSelect.value = isStation ? ('station:' + (r.station || '')) : r.type;
     typeSelect.addEventListener('change', function () {
@@ -9164,7 +9854,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
         typeSelect));
     body.appendChild(typeRow);
     if (isMissingStation) {
-      body.appendChild(h('div', { class: 'note', text: '此配方引用的自定义合成台已被删除或尚未选择，请在上方“配方类型”下拉框中选择一个自定义合成台来重新指定。' }));
+      body.appendChild(h('div', { class: 'note', text: '此配方引用的自定义合成台或熔炉已被删除或尚未选择，请在上方“配方类型”下拉框中选择一个自定义合成台或熔炉来重新指定。' }));
     }
 
     var paintResult = null;
@@ -9215,7 +9905,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
         numField('经验值', r, 'experience', { min: 0, step: '0.1', placeholder: '0.7', hint: '取出产物时给予的经验' })));
     }
 
-    var gridEditor = isShaped || isStationReady;
+    var gridEditor = (isShaped || isStationReady) && !isFurnaceStation;
     var gridKey = recipeInterfaceKey(r);
     var dims = recipeGridDims(r, gridKey);
     var cols = dims.cols, rows = dims.rows;
@@ -9321,6 +10011,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
       : r.type === 'smelting' ? '熔炼输入'
       : r.type === 'blasting' ? '高炉输入'
       : r.type === 'smoking' ? '烟熏炉输入'
+      : isFurnaceStation ? '熔炉输入'
       : '材料输入';
 
     searchPanel = recipeSearchPanel(r, {
@@ -9428,6 +10119,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
 
     var headText;
     if (isShaped) headText = '合成网格（点击格子后在下方输入或搜索材料，右键清除；点击产物格可切换搜索填入目标）';
+    else if (isFurnaceStation) headText = '自定义熔炉配方（左侧放入 1 种原料，右侧设置产物与数量；点击产物格可切换编辑产物 ID）';
     else if (isStationReady) headText = '自定义合成台网格（' + cols + '×' + rows + '，点击格子后输入材料，右键清除；点击产物格可切换编辑产物 ID）';
     else headText = typeLabel + '配方（点击左侧材料格后在下方输入或搜索，右键清除；点击产物格可切换搜索填入目标）';
 
@@ -9438,7 +10130,12 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     body.appendChild(searchPanel.el);
     if (patternEl) body.appendChild(patternEl);
 
-    if (isStationReady) {
+    if (isFurnaceStation) {
+      var fsp = crafterBurnSpeed(stationCrafter);
+      var fticks = Math.max(1, Math.ceil(200 / fsp));
+      var fsecs = (fticks / 20).toFixed(2).replace(/\.?0+$/, '');
+      body.appendChild(h('div', { class: 'note', text: '该配方只在这座自定义熔炉「' + (stationCrafter.name || stationCrafter.id) + '」中生效：每份原料基础烧制 200 刻，按熔炉燃烧速度 ×' + fsp + ' 计算为 ' + fticks + ' 刻（约 ' + fsecs + ' 秒）；燃烧速度同时影响燃料消耗速度（燃料燃烧时间 ÷' + fsp + '），原版熔炉、高炉、烟熏炉不会识别此配方。' }));
+    } else if (isStationReady) {
       body.appendChild(h('div', { class: 'note', text: '该配方只在自定义合成台「' + (stationCrafter.name || stationCrafter.id) + '」中生效：图案会自动裁剪为最小矩形，并在 ' + cols + '×' + rows + ' 网格内任意位置匹配（其余格子必须为空）。斜杠命令和原版工作台不会识别此配方。' }));
     } else if (r.type === 'crafting_shapeless') {
       body.appendChild(h('div', { class: 'note', text: '无序合成只使用左侧材料格中的 1 种材料（顺序无关）；可在上方“物品 ID 查询”面板中搜索中文名 / 物品 ID 并填入材料格或产物格。' }));
@@ -9663,16 +10360,24 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
   function newAltar() {
     return { id: nextId('altar'), name: '祭坛', texture: null, faceTextures: {}, requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 0, particle: 'happy_villager', activationSound: 'amethyst_chime', hardness: 3.5, resistance: 3.5, sound: 'stone' };
   }
-  function newCrafter() {
-    var id = nextId('gem_table');
-    return { _key: nk(), id: id, name: '新合成台', texture: null, faceTextures: {}, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' };
+  function newCrafter(kind) {
+    var isFurnace = kind === 'furnace';
+    var id = nextId(isFurnace ? 'gem_furnace' : 'gem_table');
+    return {
+      _key: nk(), kind: isFurnace ? 'furnace' : 'crafting', id: id, name: isFurnace ? '新熔炉' : '新合成台',
+      texture: null, faceTextures: {}, burnSpeed: 1,
+      cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35,
+      hardness: 2.5, resistance: 2.5, sound: isFurnace ? 'stone' : 'wood'
+    };
   }
   function normalizeCrafter(c) {
     if (!c._key) c._key = nk();
-    if (!c.name) c.name = '合成台';
-    if (!c.sound) c.sound = 'wood';
+    if (c.kind !== 'furnace') c.kind = 'crafting';
+    if (!c.name) c.name = c.kind === 'furnace' ? '熔炉' : '合成台';
+    if (!c.sound) c.sound = c.kind === 'furnace' ? 'stone' : 'wood';
     delete c.guiTexture;
     normalizeFaceTextures(c, 'faceTextures');
+    if (c.burnSpeed === undefined || c.burnSpeed === null || c.burnSpeed === '' || !isFinite(Number(c.burnSpeed))) c.burnSpeed = 1;
     if (c.cols === undefined || c.cols === '') c.cols = 3;
     if (c.rows === undefined || c.rows === '') c.rows = 3;
     if (c.gridX === undefined || c.gridX === '') c.gridX = 30;
@@ -9921,23 +10626,24 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
       body: aBody
     }));
 
-    // crafters
+    // crafters (crafting tables + furnaces)
     var cfBody = h('div');
-    cfBody.appendChild(h('div', { class: 'note', text: '自定义合成台：一种带独立 GUI 的功能方块，可为每个合成台设置配方网格大小（1~6 列 × 1~5 行）与界面槽位坐标。添加后会立即出现在方块 / 物品图标库和“配方”页的类型按钮中，并可像其他方块一样被配方引用为材料。' }));
+    cfBody.appendChild(h('div', { class: 'note', text: '自定义功能方块：支持“合成台”（独立网格 GUI，可设置 1~6 列 × 1~5 行网格与槽位坐标）与“熔炉”（原版熔炉式输入 / 燃料 / 产物界面，可自定义燃烧速度）。添加后会立即出现在方块 / 物品图标库和“配方”页的类型按钮中，并可像其他方块一样被配方引用为材料。' }));
     var cfList = h('div');
     cfBody.appendChild(cfList);
     function paintCrafters() {
       cfList.replaceChildren();
       if (!S.crafters.length) {
-        cfList.appendChild(h('div', { class: 'dyn-empty', text: '尚未添加自定义合成台。点击下方按钮创建一个。' }));
+        cfList.appendChild(h('div', { class: 'dyn-empty', text: '尚未添加自定义功能方块。点击下方按钮创建一个合成台或熔炉。' }));
       }
       S.crafters.forEach(function (c, ci) {
         normalizeCrafter(c);
         var lastId = c.id;
+        var isFurnace = crafterKind(c) === 'furnace';
         var box = h('div', { class: 'sp-item' });
         box.appendChild(h('div', { class: 'sp-item-head' },
-          h('div', {}, h('b', { text: '合成台 #' + (ci + 1) + ' · ' + (c.name || c.id) }), h('span', { class: 'hint', text: '  ' + ns + ':' + c.id })),
-          h('button', { class: 'btn tiny danger row-del', type: 'button', text: '删除合成台', onclick: function () {
+          h('div', {}, h('b', { text: (isFurnace ? '熔炉 #' : '合成台 #') + (ci + 1) + ' · ' + (c.name || c.id) }), h('span', { class: 'hint', text: '  ' + ns + ':' + c.id })),
+          h('button', { class: 'btn tiny danger row-del', type: 'button', text: isFurnace ? '删除熔炉' : '删除合成台', onclick: function () {
             var removedId = c.id;
             S.crafters.splice(ci, 1);
             var reverted = 0;
@@ -9948,10 +10654,10 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
               }
             });
             renderSpecial(); refreshStructure(); updateDatalists();
-            toast(reverted ? ('已删除合成台，' + reverted + ' 个引用它的配方已恢复为有序合成') : '已删除合成台');
+            toast(reverted ? ('已删除功能方块，' + reverted + ' 个引用它的配方已恢复为有序合成') : '已删除功能方块');
           } })));
-        box.appendChild(h('div', { class: 'grid3' },
-          textField('方块 ID', c, 'id', { placeholder: 'gem_table', hint: '同时作为方块 / 物品 / 界面标题 ID', onInput: function (v) {
+        box.appendChild(h('div', { class: 'grid4' },
+          textField('方块 ID', c, 'id', { placeholder: isFurnace ? 'gem_furnace' : 'gem_table', hint: '同时作为方块 / 物品 / 界面标题 ID', onInput: function (v) {
             var old = String(lastId || '').trim();
             if (old !== String(v || '').trim()) {
               S.recipes.forEach(function (r) {
@@ -9965,7 +10671,17 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
               if (recipeListEl) renderRecipes();
             }
           } }),
-          textField('显示名称', c, 'name', { placeholder: '宝石合成台' }),
+          textField('显示名称', c, 'name', { placeholder: isFurnace ? '宝石熔炉' : '宝石合成台' }),
+          selectField('方块类型', c, 'kind', CRAFTER_KIND_OPTS, { tip: '合成台：独立网格 GUI + 多格专属配方；熔炉：原版熔炉式输入 / 燃料 / 产物界面 + 自定义燃烧速度。切换类型时已有配方会按新网格大小转换（切换为熔炉只保留左上角 1 格原料）。', onChange: function (v) {
+            var newKind = v === 'furnace' ? 'furnace' : 'crafting';
+            var oldDefault = c.name === '新合成台' || c.name === '新熔炉';
+            c.kind = newKind;
+            if (oldDefault) c.name = newKind === 'furnace' ? '新熔炉' : '新合成台';
+            if (c.burnSpeed === undefined || c.burnSpeed === null || c.burnSpeed === '') c.burnSpeed = 1;
+            normalizeCrafter(c);
+            syncCrafterRecipes(c);
+            renderSpecial(); refreshStructure(); updateDatalists();
+          } }),
           selectField('放置音效', c, 'sound', SOUND_OPTS)));
         var noteEl = h('div', { class: 'note' });
         var guiPreviewBox = h('div', { class: 'gui-preview-box' });
@@ -9979,6 +10695,10 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
         function refreshGuiPreview() {
           if (guiPreviewUrl) { URL.revokeObjectURL(guiPreviewUrl); guiPreviewUrl = null; }
           guiPreviewBox.replaceChildren();
+          if (isFurnace) {
+            guiPreviewInfo.textContent = '熔炉使用原版熔炉界面：输入槽 (56,17)、燃料槽 (56,53)、产物槽 (116,35)，带火焰与烧制进度箭头动画。';
+            return;
+          }
           var lay = Gen.crafterLayout(c);
           var compactTip = lay.compact ? lay.rows + ' 行使用紧凑槽位（' + compactSlotText(lay) + '）；' : '';
           if (!Gen.isDefaultCrafterLayout(c)) {
@@ -9991,6 +10711,14 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           }
         }
         function refreshNote() {
+          if (isFurnace) {
+            var sp = crafterBurnSpeed(c);
+            var ticks = Math.max(1, Math.ceil(200 / sp));
+            var secs = (ticks / 20).toFixed(2).replace(/\.?0+$/, '');
+            var coal = Math.max(1, Math.ceil(1600 / sp));
+            noteEl.textContent = 'ID：' + ns + ':' + c.id + '；类型：熔炉；燃烧速度 ×' + sp + '：每份基础烧制 200 刻 → ' + ticks + ' 刻（约 ' + secs + ' 秒），燃料燃烧时间 ÷' + sp + '（如煤炭 1600 → ' + coal + ' 刻，约 ' + Math.max(1, Math.floor(coal / ticks)) + ' 份/个）。使用原版熔炉界面：输入槽 (56,17)、燃料槽 (56,53)、产物槽 (116,35)。';
+            return;
+          }
           var dims = crafterDims(c);
           var lay = Gen.crafterLayout(c);
           var step = lay.step;
@@ -10001,16 +10729,23 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           noteEl.textContent = 'ID：' + ns + ':' + c.id + '；网格 ' + dims.cols + '×' + dims.rows + '（' + (dims.cols * step) + '×' + (dims.rows * step) + ' 像素）位于 (' + lay.gridX + ',' + lay.gridY + ')' + (compact ? '，' + lay.rows + ' 行紧凑槽位每格 ' + step + 'px、Y 需为 15-' + compactRange : '') + '，产物槽位于 (' + lay.resultX + ',' + lay.resultY + ')。GUI 尺寸固定 176×166，玩家背包固定在 y=84 以下；' + bgNote;
           refreshGuiPreview();
         }
-        box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
-          numField('网格列数（1-6）', c, 'cols', { min: 1, max: 6, step: 1, hint: '配方网格宽度（常规每格 18px；4 行紧凑 14px；5 行 11px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
-          numField('网格行数（1-5）', c, 'rows', { min: 1, max: 5, step: 1, hint: '配方网格高度（1-5 行；4 行起自动使用紧凑槽位，5 行为 11px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
-          numField('网格起点 X', c, 'gridX', { min: 8, max: 150, step: 1, hint: 'GUI 内左上角 X；4 行按每格 14px、5 行按每格 11px 计算宽度 ≤ 168', onInput: refreshNote }),
-          numField('网格起点 Y', c, 'gridY', { min: 8, max: 60, step: 1, hint: 'GUI 内左上角 Y；4 行需为 15-17，5 行需为 15-18', onInput: refreshNote })));
-        box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
-          numField('产物槽 X', c, 'resultX', { min: 8, max: 150, step: 1, hint: '产物槽左上角 X', onInput: refreshNote }),
-          numField('产物槽 Y', c, 'resultY', { min: 8, max: 60, step: 1, hint: '产物槽左上角 Y', onInput: refreshNote }),
-          numField('硬度', c, 'hardness', { min: 0, step: '0.5' }),
-          numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })));
+        if (isFurnace) {
+          box.appendChild(h('div', { class: 'grid3', style: 'margin-top:12px' },
+            numField('燃烧速度倍率（0.1-20）', c, 'burnSpeed', { min: 0.1, max: 20, step: 0.1, hint: '同时影响燃料燃烧速度与每份烧制时间；1 = 原版速度（200 刻 / 份）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
+            numField('硬度', c, 'hardness', { min: 0, step: '0.5' }),
+            numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })));
+        } else {
+          box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
+            numField('网格列数（1-6）', c, 'cols', { min: 1, max: 6, step: 1, hint: '配方网格宽度（常规每格 18px；4 行紧凑 14px；5 行 11px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
+            numField('网格行数（1-5）', c, 'rows', { min: 1, max: 5, step: 1, hint: '配方网格高度（1-5 行；4 行起自动使用紧凑槽位，5 行为 11px）', onInput: function () { syncCrafterRecipes(c); refreshNote(); } }),
+            numField('网格起点 X', c, 'gridX', { min: 8, max: 150, step: 1, hint: 'GUI 内左上角 X；4 行按每格 14px、5 行按每格 11px 计算宽度 ≤ 168', onInput: refreshNote }),
+            numField('网格起点 Y', c, 'gridY', { min: 8, max: 60, step: 1, hint: 'GUI 内左上角 Y；4 行需为 15-17，5 行需为 15-18', onInput: refreshNote })));
+          box.appendChild(h('div', { class: 'grid4', style: 'margin-top:12px' },
+            numField('产物槽 X', c, 'resultX', { min: 8, max: 150, step: 1, hint: '产物槽左上角 X', onInput: refreshNote }),
+            numField('产物槽 Y', c, 'resultY', { min: 8, max: 60, step: 1, hint: '产物槽左上角 Y', onInput: refreshNote }),
+            numField('硬度', c, 'hardness', { min: 0, step: '0.5' }),
+            numField('抗爆性', c, 'resistance', { min: 0, step: '0.5' })));
+        }
         box.appendChild(h('div', { style: 'margin-top:12px' },
           blockTexturePicker({
             label: '方块侧面贴图', holder: c, faceKey: 'faceTextures', upload: c.texture,
@@ -10019,19 +10754,24 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           })));
         refreshNote();
         box.appendChild(noteEl);
-        box.appendChild(guiPreviewRow);
+        if (!isFurnace) box.appendChild(guiPreviewRow);
         cfList.appendChild(box);
       });
     }
     paintCrafters();
     cfBody.appendChild(h('div', { class: 'inline-row', style: 'margin-top:10px' },
       h('button', { class: 'btn primary small', type: 'button', text: '+ 添加合成台方块', onclick: function () {
-        S.crafters.push(newCrafter()); openCards['sp_crafters'] = true; renderSpecial(); refreshStructure(); updateDatalists();
+        S.crafters.push(newCrafter('crafting')); openCards['sp_crafters'] = true; renderSpecial(); refreshStructure(); updateDatalists();
+      } }),
+      h('button', { class: 'btn primary small', type: 'button', text: '+ 添加熔炉方块', onclick: function () {
+        S.crafters.push(newCrafter('furnace')); openCards['sp_crafters'] = true; renderSpecial(); refreshStructure(); updateDatalists();
       } })));
+    var craftingCount = S.crafters.filter(function (c) { return crafterKind(c) !== 'furnace'; }).length;
+    var furnaceCount = S.crafters.length - craftingCount;
     specialListEl.appendChild(card('sp_crafters', {
-      glyph: '工', title: '自定义合成台（合成类功能方块）', sub: '自定义网格大小 / GUI 位置 / 专属配方',
-      tags: [S.crafters.length ? [S.crafters.length + ' 个合成台', 'green'] : ['未添加', '']],
-      actions: [iconButton('添加', '添加合成台方块', function () { S.crafters.push(newCrafter()); openCards['sp_crafters'] = true; renderSpecial(); refreshStructure(); updateDatalists(); }, 'primary')],
+      glyph: '工', title: '自定义合成台与熔炉（合成 / 熔炼类功能方块）', sub: '网格合成台 / 自定义燃烧速度熔炉 / 专属配方',
+      tags: [S.crafters.length ? [[craftingCount ? craftingCount + ' 合成台' : '', furnaceCount ? furnaceCount + ' 熔炉' : ''].filter(Boolean).join(' · '), 'green'] : ['未添加', '']],
+      actions: [iconButton('添加', '添加合成台方块', function () { S.crafters.push(newCrafter('crafting')); openCards['sp_crafters'] = true; renderSpecial(); refreshStructure(); updateDatalists(); }, 'primary')],
       body: cfBody
     }));
 
@@ -11217,7 +11957,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
 
   function buildRecipesSection() {
     var addBtn = h('button', { class: 'btn primary small', type: 'button', text: '+ 添加配方', onclick: function () { addRecipe(); } });
-    var sec = sectionShell('recipes', '05', '合成与加工配方', '有序合成使用 3×3 可视化网格编辑器；同时支持无序合成、熔炼、高炉、烟熏炉、切石机，以及自动检测到的自定义合成台（网格大小由合成台决定）。原版配方输出为 JSON 数据包，自定义合成台配方编译进对应合成台的匹配逻辑。', addBtn);
+    var sec = sectionShell('recipes', '05', '合成与加工配方', '有序合成使用 3×3 可视化网格编辑器；同时支持无序合成、熔炼、高炉、烟熏炉、切石机，以及自动检测到的自定义合成台 / 熔炉（合成台配方使用自定义网格，熔炉配方为单原料烧制并读取熔炉的燃烧速度）。原版配方输出为 JSON 数据包，自定义功能方块配方编译进对应方块的匹配逻辑。', addBtn);
     recipeListEl = h('div', { class: 'card-list' });
     sec.appendChild(recipeListEl);
     renderRecipes();
@@ -11234,7 +11974,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
   }
 
   function buildSpecialSection() {
-    var sec = sectionShell('special', '07', '特殊功能方块', '容器、红石、作物、多方块祭坛、自定义合成台与生物召唤仪式：每一项都是独立开关的简单功能方块，不启用则不会生成对应代码。');
+    var sec = sectionShell('special', '07', '特殊功能方块', '容器、红石、作物、多方块祭坛、自定义合成台 / 熔炉与生物召唤仪式：每一项都是独立开关的简单功能方块，不启用则不会生成对应代码。');
     specialListEl = h('div', { class: 'card-list' });
     sec.appendChild(specialListEl);
     renderSpecial();
@@ -11301,7 +12041,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     version: '锁定 MC 26.4 + Fabric 工具链',
     items: '基础 / 食物 / 工具 / 盔甲',
     blocks: '立方体 / 十字 / 台阶 / 楼梯',
-    recipes: '有序 3×3、加工配方与自定义合成台',
+    recipes: '有序 3×3、加工配方与自定义合成台 / 熔炉',
     mobs: '人形 / 方块生物，敌对 / 中立 / 被动',
     special: '容器 / 红石 / 作物 / 祭坛 / 合成台 / 仪式',
     mixins: '三种原版行为预设',
@@ -12211,6 +12951,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
       var tCrop0 = demoCropTexture(0), tCrop1 = demoCropTexture(1), tCrop2 = demoCropTexture(2), tCrop3 = demoCropTexture(3);
       var tSeeds = demoSeedsTexture();
       var tChest = demoBlockTexture('#8a5a2b', '#b07a3f', '#4f3014', '#f5c84b');
+      var tFurnace = demoBlockTexture('#4b4d55', '#6f727c', '#26282d', '#f08a2e');
 
       S.mod.id = 'rubymod'; S.mod.name = '红宝石模组'; S.mod.version = '1.0.0'; S.mod.package = 'com.example.rubymod';
       S.mod.authors = 'Mod Creator'; S.mod.description = '使用 Minecraft Mod Creator 生成的示例模组：红宝石装备、矿石、作物、容器、红石灯、祭坛与生物。'; S.mod.license = 'MIT'; S.mod.icon = tIcon;
@@ -12234,7 +12975,8 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
         { _key: nk(), id: 'ruby_slab_recipe', type: 'crafting_shaped', cells: ['', '', '', 'rubymod:ruby_block', 'rubymod:ruby_block', 'rubymod:ruby_block', '', '', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby_slab', count: 6 }, cookingtime: '', experience: '', group: '' },
         { _key: nk(), id: 'ruby_sword_recipe', type: 'crafting_shaped', cells: ['', 'rubymod:ruby', '', '', 'rubymod:ruby', '', '', 'minecraft:stick', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby_sword', count: 1 }, cookingtime: '', experience: '', group: '' },
         { _key: nk(), id: 'ruby_smelting', type: 'smelting', cells: ['', '', '', '', '', '', '', '', ''], ingredients: [''], ingredient: 'rubymod:ruby_ore', result: { id: 'rubymod:ruby', count: 1 }, cookingtime: 200, experience: 0.7, group: '' },
-        { _key: nk(), id: 'ruby_table_block', type: 'station', station: 'ruby_table', cells: ['rubymod:ruby', 'rubymod:ruby', '', 'rubymod:ruby', 'rubymod:ruby', '', '', '', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby_block', count: 1 }, cookingtime: '', experience: '', group: '' }
+        { _key: nk(), id: 'ruby_table_block', type: 'station', station: 'ruby_table', cells: ['rubymod:ruby', 'rubymod:ruby', '', 'rubymod:ruby', 'rubymod:ruby', '', '', '', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby_block', count: 1 }, cookingtime: '', experience: '', group: '' },
+        { _key: nk(), id: 'ruby_furnace_smelt', type: 'station', station: 'ruby_furnace', cells: ['rubymod:ruby_ore', '', '', '', '', '', '', '', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby', count: 2 }, cookingtime: '', experience: '', group: '' }
       ];
       S.mobs = [
         { _key: nk(), id: 'ruby_zombie', name: '红宝石僵尸', model: 'humanoid', behavior: 'hostile', texture: tZombie, health: 24, damage: 4, speed: 0.25, followRange: 24, burnsInSunlight: true, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 2 }, { item: 'minecraft:rotten_flesh', min: 1, max: 1 }], xp: 7, spawnEgg: true, naturalSpawn: { enabled: true, weight: 20, minGroup: 1, maxGroup: 3 } },
@@ -12246,7 +12988,8 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
       S.crop = { id: 'ruby_crop', name: '红宝石作物', seedsId: 'ruby_seeds', seedsName: '红宝石种子', seedsTexture: tSeeds, textures: [tCrop0, tCrop1, tCrop2, tCrop3], product: 'rubymod:ruby', hardness: 0, sound: 'crop' };
       S.altar = { id: 'ruby_altar', name: '红宝石祭坛', texture: tAltar, requiredBlock: 'minecraft:gold_block', effect: 'regeneration', duration: 10, amplifier: 0, particle: 'happy_villager', activationSound: 'amethyst_chime', hardness: 3.5, resistance: 3.5, sound: 'stone' };
       S.crafters = [
-        { _key: nk(), id: 'ruby_table', name: '红宝石合成台', texture: tChest, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, hardness: 2.5, resistance: 2.5, sound: 'wood' }
+        { _key: nk(), kind: 'crafting', id: 'ruby_table', name: '红宝石合成台', texture: tChest, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, burnSpeed: 1, hardness: 2.5, resistance: 2.5, sound: 'wood' },
+        { _key: nk(), kind: 'furnace', id: 'ruby_furnace', name: '红宝石熔炉', texture: tFurnace, cols: 3, rows: 3, gridX: 30, gridY: 17, resultX: 124, resultY: 35, burnSpeed: 2, hardness: 3.5, resistance: 3.5, sound: 'stone' }
       ];
       S.rituals = [
         { _key: nk(), id: 'ruby_ritual', name: '红宝石召唤仪式', texture: tAltar, summon: 'minecraft:iron_golem', triggerItem: 'rubymod:ruby', consumeTrigger: true, consumeBlocks: false, layers: [{ dy: -2, rows: ['III'] }, { dy: -1, rows: [' I '] }], keys: [{ symbol: 'I', block: 'minecraft:iron_block' }], particle: 'happy_villager', activationSound: 'beacon_activate', hardness: 3.5, resistance: 3.5, sound: 'stone' }

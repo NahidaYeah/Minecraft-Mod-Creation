@@ -50,10 +50,13 @@ function fullConfig() {
       { id: 'ruby_station_blocks', type: 'station', station: 'ruby_table', pattern: ['RR', 'RR'], key: { R: 'modgen:ruby' }, result: { id: 'modgen:ruby_block', count: 2 } },
       { id: 'ruby_station_apple', type: 'station', station: 'ruby_table', pattern: ['R A', ' R '], key: { R: 'modgen:ruby', A: 'minecraft:apple' }, result: { id: 'modgen:ruby_apple', count: 1 } },
       { id: 'ruby_station_pick', type: 'station', station: 'ruby_workbench', pattern: ['RRR', ' S ', ' S '], key: { R: 'modgen:ruby', S: 'minecraft:stick' }, result: { id: 'modgen:ruby_pickaxe', count: 1 } },
+      { id: 'ruby_furnace_smelt', type: 'station', station: 'ruby_furnace', ingredient: 'modgen:ruby_ore', result: { id: 'modgen:ruby', count: 2 } },
+      { id: 'ruby_furnace_glass', type: 'station', station: 'ruby_furnace', pattern: ['S'], key: { S: 'minecraft:sand' }, result: { id: 'minecraft:glass', count: 1 } },
     ],
     crafters: [
       { id: 'ruby_table', name: 'Ruby Table', texture: png(), faceTextures: { front: png(), back: png(), top: png(), bottom: png() }, cols: 4, rows: 2, gridX: 30, gridY: 17, resultX: 132, resultY: 20, hardness: 3.2, resistance: 3.5, sound: 'wood' },
       { id: 'ruby_workbench', name: 'Ruby Workbench', texture: png() },
+      { id: 'ruby_furnace', name: 'Ruby Furnace', kind: 'furnace', burnSpeed: 2.5, texture: png(), faceTextures: { front: png() }, hardness: 3.5, resistance: 3.5, sound: 'metal' },
     ],
     rituals: [
       { id: 'golem_shrine', name: 'Golem Shrine', texture: png(), faceTextures: { front: png(), top: png() }, summon: 'minecraft:iron_golem', triggerItem: '', consumeTrigger: false, consumeBlocks: false, layers: [{ dy: 0, rows: ['SSS', 'S S', 'SSS'] }, { dy: 1, rows: [' P '] }], key: { S: 'minecraft:iron_block', P: 'minecraft:carved_pumpkin' }, particle: 'happy_villager', activationSound: 'beacon_activate', hardness: 4, resistance: 6, sound: 'metal' },
@@ -200,6 +203,16 @@ function subsetConfig(kind) {
     base.recipes = [
       { id: 'test_station_a', type: 'station', station: 'test_table', pattern: ['AB ', ' AB'], key: { A: 'minecraft:oak_planks', B: 'minecraft:stick' }, result: { id: 'minecraft:wooden_sword', count: 1 } },
       { id: 'test_station_b', type: 'station', station: 'test_bench', pattern: ['X'], key: { X: 'minecraft:dirt' }, result: { id: 'minecraft:stone', count: 3 } },
+    ];
+  } else if (kind === 'furnace') {
+    base.crafters = [
+      { id: 'test_oven', name: 'Test Oven', kind: 'furnace', burnSpeed: 2, texture: png(), cols: 3, rows: 3 },
+      { id: 'test_slow_oven', name: 'Test Slow Oven', kind: 'furnace', burnSpeed: 0.5, texture: png(), faceTextures: { front: png(), top: png() } },
+    ];
+    base.recipes = [
+      { id: 'test_oven_raw', type: 'station', station: 'test_oven', ingredient: 'minecraft:raw_iron', result: { id: 'minecraft:iron_ingot', count: 1 } },
+      { id: 'test_oven_sand', type: 'station', station: 'test_oven', pattern: ['S'], key: { S: 'minecraft:sand' }, result: { id: 'minecraft:glass', count: 1 } },
+      { id: 'test_slow_cobble', type: 'station', station: 'test_slow_oven', ingredient: 'minecraft:cobblestone', result: { id: 'minecraft:stone', count: 1 } },
     ];
   } else if (kind === 'ritual') {
     base.rituals = [
