@@ -699,7 +699,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
   box-shadow: inset 0 0 0 1px #3b414b;
   padding: 10px;
 }
-.craft-grid { display: grid; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(3, 54px); gap: 4px; }
+.craft-grid { display: grid; grid-template-columns: repeat(var(--craft-cols, 3), 54px); grid-template-rows: repeat(var(--craft-rows, 3), 54px); gap: 4px; }
+.craft-grid.is-single { --craft-cols: 1; --craft-rows: 1; }
 .craft-cell {
   width: 54px; height: 54px;
   background: #101216;
@@ -766,7 +767,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
 .ing-active-bar.is-result { border-color: var(--gold); }
 .ing-active-bar .lbl { margin: 0; flex: 0 0 auto; }
 .ing-active-bar input[type="text"] { flex: 1; min-width: 150px; max-width: 280px; }
-.ing-active-bar .ing-current { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-pixel); font-size: 11px; color: #c9d2de; }
+.ing-active-bar .ing-current { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-body); font-size: 12px; font-weight: 600; color: #c9d2de; }
 
 .pattern-preview {
   font-family: var(--font-pixel);
@@ -1070,7 +1071,7 @@ body.view-export .topbar .export-btn { display: none !important; }
   .sec-actions { width: 100%; justify-content: flex-start; }
   details.card > summary { flex-wrap: wrap; }
   .card-tags { display: none; }
-  .craft-grid { grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); }
+  .craft-grid { grid-template-columns: repeat(var(--craft-cols, 3), 48px); grid-template-rows: repeat(var(--craft-rows, 3), 48px); }
   .craft-cell { width: 48px; height: 48px; }
   .craft-arrow { transform: rotate(90deg); }
   .pv-stats { grid-template-columns: repeat(3, 1fr); }
