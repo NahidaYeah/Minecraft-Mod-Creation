@@ -414,7 +414,6 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
 .tool-ench-title { color: var(--mc-dim); }
 .tool-ench-warn { color: var(--mc-gold); background: var(--mc-brown-2); border-color: var(--mc-line); }
 .tool-prop-name { color: var(--mc-gold); text-shadow: 1px 1px 0 #000; }
-.tool-prop-sub, .tool-prop-hint { color: var(--mc-dim); }
 .field.is-disabled .lbl { color: var(--mc-dim); }
 .is-disabled input { background: #17120e; }
 

@@ -36,8 +36,7 @@
   var TOOL_ENCH_GROUPS = [
     { id: 'general', title: '通用', items: [
       { id: 'unbreaking', label: '耐久', tag: 'enchantable/durability' },
-      { id: 'mending', label: '经验修补', tag: 'enchantable/durability' },
-      { id: 'vanishing_curse', label: '消失诅咒', tag: 'enchantable/vanishing' }
+      { id: 'mending', label: '经验修补', tag: 'enchantable/durability' }
     ] },
     { id: 'melee', title: '近战', items: [
       { id: 'sharpness', label: '锋利', tag: 'enchantable/sharp_weapon' },
@@ -66,6 +65,38 @@
   var TOOL_ENCH_MAP = {};
   var TOOL_ENCH_IDS = [];
   TOOL_ENCH_GROUPS.forEach(function (g) { g.items.forEach(function (e) { e.group = g.id; TOOL_ENCH_MAP[e.id] = e; TOOL_ENCH_IDS.push(e.id); }); });
+  var ARMOR_ENCH_GROUPS = [
+    { id: 'general', title: '通用', items: [
+      { id: 'unbreaking', label: '耐久', tag: 'enchantable/durability' },
+      { id: 'mending', label: '经验修补', tag: 'enchantable/durability' }
+    ] },
+    { id: 'protection', title: '保护', items: [
+      { id: 'protection', label: '保护', tag: 'enchantable/armor' },
+      { id: 'fire_protection', label: '火焰保护', tag: 'enchantable/armor' },
+      { id: 'blast_protection', label: '爆炸保护', tag: 'enchantable/armor' },
+      { id: 'projectile_protection', label: '弹射物保护', tag: 'enchantable/armor' },
+      { id: 'thorns', label: '荆棘', tag: 'enchantable/armor' }
+    ] },
+    { id: 'helmet', title: '头盔', items: [
+      { id: 'respiration', label: '水下呼吸', tag: 'enchantable/head_armor' },
+      { id: 'aqua_affinity', label: '水下速掘', tag: 'enchantable/head_armor' }
+    ] },
+    { id: 'leggings', title: '护腿', items: [
+      { id: 'swift_sneak', label: '迅捷潜行', tag: 'enchantable/leg_armor' }
+    ] },
+    { id: 'boots', title: '靴子', items: [
+      { id: 'feather_falling', label: '摔落缓冲', tag: 'enchantable/foot_armor' },
+      { id: 'depth_strider', label: '深海探索者', tag: 'enchantable/foot_armor' },
+      { id: 'frost_walker', label: '冰霜行者', tag: 'enchantable/foot_armor' },
+      { id: 'soul_speed', label: '灵魂疾行', tag: 'enchantable/foot_armor' }
+    ] }
+  ];
+  var ARMOR_ENCH_MAP = {};
+  var ARMOR_ENCH_IDS = [];
+  ARMOR_ENCH_GROUPS.forEach(function (g) { g.items.forEach(function (e) { e.group = g.id; ARMOR_ENCH_MAP[e.id] = e; ARMOR_ENCH_IDS.push(e.id); }); });
+  var ARMOR_SLOT_LABELS = { helmet: '头盔', chestplate: '胸甲', leggings: '护腿', boots: '靴子' };
+  // 消失诅咒与绑定诅咒不出现在可选项中，而是默认对所有工具 / 武器与盔甲可用。
+  var DEFAULT_CURSE_TAGS = ['enchantable/vanishing', 'enchantable/equippable'];
   var LEGACY_TOOL_DEFAULTS = { sword: [3.0, -2.4], pickaxe: [1.0, -2.8], axe: [5.0, -3.0], shovel: [1.5, -3.0], hoe: [-2.0, -3.0] };
   var LEGACY_TOOL_MATERIALS = {
     wood: { durability: 59, damage: 0.0 }, stone: { durability: 131, damage: 1.0 }, copper: { durability: 190, damage: 1.0 },
@@ -278,6 +309,44 @@
     var n = Number(it.durability);
     return (Number.isInteger(n) && n >= 1 && n <= 1000000) ? n : 250;
   }
+  function armorEnchantApplicable(id, slot) {
+    var e = ARMOR_ENCH_MAP[id];
+    if (!e) return false;
+    var s = (slot && typeof slot === 'object') ? (slot.slot || 'helmet') : (slot || 'helmet');
+    if (e.group === 'general' || e.group === 'protection') return true;
+    if (e.group === 'helmet') return s === 'helmet';
+    if (e.group === 'leggings') return s === 'leggings';
+    if (e.group === 'boots') return s === 'boots';
+    return false;
+  }
+  function defaultArmorEnchantments(it) {
+    var slot = (it && it.slot) || 'helmet';
+    return ARMOR_ENCH_IDS.filter(function (id) { return armorEnchantApplicable(id, slot); });
+  }
+  function normalizeArmorItem(it) {
+    if (!it || it.kind !== 'armor') return it;
+    var legacyNoWorn = it.wornTexture === undefined;
+    if (legacyNoWorn) it.wornTexture = null;
+    if (!it.slot) it.slot = 'helmet';
+    if (it.durability === undefined || it.durability === null || it.durability === '') it.durability = 250;
+    it.unbreakable = !!it.unbreakable;
+    if (legacyNoWorn) {
+      var oldArr = Array.isArray(it.enchantments) ? it.enchantments : null;
+      var hasToolOnly = oldArr && oldArr.some(function (id) { return TOOL_ENCH_MAP[id] && !ARMOR_ENCH_MAP[id]; });
+      if (!oldArr || !oldArr.length || hasToolOnly) it.enchantments = defaultArmorEnchantments(it);
+    }
+    if (!Array.isArray(it.enchantments)) it.enchantments = defaultArmorEnchantments(it);
+    else {
+      var es = [], seen = {};
+      it.enchantments.forEach(function (id) {
+        if (typeof id !== 'string' || !ARMOR_ENCH_MAP[id] || seen[id]) return;
+        if (!armorEnchantApplicable(id, it.slot)) return;
+        seen[id] = true; es.push(id);
+      });
+      it.enchantments = es;
+    }
+    return it;
+  }
 
   // ---------------------------------------------------------------- validation
   function validateFaceTextures(errors, faceTextures, label) {
@@ -388,8 +457,29 @@
           }
         }
       }
-      if (it.kind === 'armor' && (!ARMOR_MATERIALS[it.armorMaterial] || !ARMOR_SLOTS[it.slot])) errors.push(label + ' 盔甲材料或部位无效');
-      if (!hasBytes(it.texture)) errors.push(label + ' 需要上传 PNG 材质');
+      if (it.kind === 'armor') {
+        var armorMatOk = !!ARMOR_MATERIALS[it.armorMaterial];
+        var armorSlotOk = !!ARMOR_SLOTS[it.slot];
+        if (!armorMatOk || !armorSlotOk) errors.push(label + ' 盔甲材料或部位无效');
+        if (!hasBytes(it.texture)) errors.push(label + ' 需要上传物品栏材质');
+        if (!hasBytes(it.wornTexture)) errors.push(label + ' 需要上传穿戴后的材质');
+        if (!it.unbreakable && it.durability !== undefined && it.durability !== null && it.durability !== '') {
+          var armorDur = Number(it.durability);
+          if (!(Number.isInteger(armorDur) && armorDur >= 1 && armorDur <= 1000000)) errors.push(label + ' 耐久值需为 1-1000000 的正整数');
+        }
+        if (it.enchantments !== undefined && it.enchantments !== null) {
+          if (!Array.isArray(it.enchantments)) errors.push(label + ' 可用附魔格式无效');
+          else {
+            var armorEnSeen = {};
+            it.enchantments.forEach(function (eid) {
+              if (typeof eid !== 'string' || !ARMOR_ENCH_MAP[eid]) { errors.push(label + ' 可用附魔无效: ' + eid); return; }
+              if (armorEnSeen[eid]) { errors.push(label + ' 可用附魔重复: ' + eid); return; }
+              armorEnSeen[eid] = true;
+              if (armorSlotOk && !armorEnchantApplicable(eid, it.slot)) errors.push(label + ' 附魔 ' + ARMOR_ENCH_MAP[eid].label + ' 不适用于' + (ARMOR_SLOT_LABELS[it.slot] || it.slot));
+            });
+          }
+        }
+      } else if (!hasBytes(it.texture)) errors.push(label + ' 需要上传 PNG 材质');
     });
 
     blocks.forEach(function (b, i) {
@@ -897,6 +987,7 @@
       if (Array.isArray(raw && raw.properties)) c.properties = raw.properties.map(function (p) { return p && typeof p === 'object' ? Object.assign({}, p) : p; });
       if (Array.isArray(raw && raw.enchantments)) c.enchantments = raw.enchantments.slice();
       if ((c.kind || 'basic') === 'tool') normalizeToolItem(c);
+      else if (c.kind === 'armor') normalizeArmorItem(c);
       return c;
     });
     var blocks = config.blocks || [];
@@ -1322,6 +1413,7 @@
     var itemFields = [];
     var itemTags = {};
     var hasToolItems = false;
+    var hasArmorItems = false;
     var needModToolItemClass = false;
     var needModTridentToolItemClass = false;
     function addItemTag(tag, id) {
@@ -1488,6 +1580,7 @@
           var edef = TOOL_ENCH_MAP[eid];
           if (edef) addItemTag(edef.tag, ns + ':' + it.id);
         });
+        DEFAULT_CURSE_TAGS.forEach(function (tag) { addItemTag(tag, ns + ':' + it.id); });
         return;
       }
 
@@ -1510,11 +1603,26 @@
         });
         itemBody.push('        props.food(new FoodProperties(' + clamp(ji(it.nutrition, 4), 0, 20) + ', ' + jf(Math.max(0, Number(it.saturation || 0))) + ', ' + (it.alwaysEat ? 'true' : 'false') + '), Consumables.defaultFood()' + consume + '.build());');
       } else if (kind === 'armor') {
+        hasArmorItems = true;
         if (rarity) itemBody.push('        props.rarity(Rarity.' + rarity + ');');
         if (it.fireproof) itemBody.push('        props.fireResistant();');
         var am = ARMOR_MATERIALS[it.armorMaterial] || 'IRON';
         var slot = ARMOR_SLOTS[it.slot] || 'HELMET';
-        itemBody.push('        props.humanoidArmor(ArmorMaterials.' + am + ', ArmorType.' + slot + ');');
+        var armorDurability = toolDurability(it);
+        itemBody.push('        props.humanoidArmor(armorMaterial(ArmorMaterials.' + am + ', "' + it.id + '"), ArmorType.' + slot + ');');
+        itemBody.push('        props.durability(' + armorDurability + ');');
+        if (it.unbreakable) itemBody.push('        props.component(DataComponents.UNBREAKABLE, Unit.INSTANCE);');
+        itemBody.push('        props.enchantable(10);');
+        (it.enchantments || []).forEach(function (eid) {
+          var edef = ARMOR_ENCH_MAP[eid];
+          if (edef) addItemTag(edef.tag, ns + ':' + it.id);
+        });
+        DEFAULT_CURSE_TAGS.forEach(function (tag) { addItemTag(tag, ns + ':' + it.id); });
+        var layerKey = it.slot === 'leggings' ? 'humanoid_leggings' : 'humanoid';
+        var equipmentLayers = {};
+        equipmentLayers[layerKey] = [{ texture: ns + ':' + it.id }];
+        addJson('src/main/resources/assets/' + ns + '/equipment/' + it.id + '.json', { layers: equipmentLayers });
+        addBytes('src/main/resources/assets/' + ns + '/textures/entity/equipment/' + layerKey + '/' + it.id + '.png', it.wornTexture);
       }
       itemBody.push('        ' + fid + ' = register("' + it.id + '", props);');
     });
@@ -2001,7 +2109,11 @@
           'import net.minecraft.world.item.component.ItemAttributeModifiers;\n' +
           'import net.minecraft.world.item.component.Tool;\n' +
           'import net.minecraft.world.item.component.Weapon;\n' +
-          'import net.minecraft.world.level.block.entity.BannerPatternLayers;\n' : '') + '\n' +
+          'import net.minecraft.world.level.block.entity.BannerPatternLayers;\n' : '') +
+        (hasArmorItems ?
+          'import net.minecraft.world.item.equipment.ArmorMaterial;\n' +
+          'import net.minecraft.world.item.equipment.EquipmentAssets;\n' +
+          (!hasToolItems ? 'import net.minecraft.core.component.DataComponents;\nimport net.minecraft.util.Unit;\n' : '') : '') + '\n' +
         'public class ModItems {\n' +
         '    public static CreativeModeTab TAB;\n' +
         itemFields.join('\n') + (itemFields.length ? '\n' : '') + '\n' +
@@ -2025,6 +2137,10 @@
           '                .add(Attributes.ATTACK_DAMAGE, new AttributeModifier(Item.BASE_ATTACK_DAMAGE_ID, attackDamage, AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND)\n' +
           '                .add(Attributes.ATTACK_SPEED, new AttributeModifier(Item.BASE_ATTACK_SPEED_ID, attackSpeed, AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND)\n' +
           '                .build();\n' +
+          '    }\n\n' : '') +
+        (hasArmorItems ?
+          '    private static ArmorMaterial armorMaterial(ArmorMaterial base, String name) {\n' +
+          '        return new ArmorMaterial(base.durability(), base.defense(), 10, base.equipSound(), base.toughness(), base.knockbackResistance(), base.repairIngredient(), ResourceKey.create(EquipmentAssets.ROOT_ID, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, name)));\n' +
           '    }\n\n' : '') +
         '    private static ResourceKey<Item> key(String name) {\n' +
         '        return ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(' + className + '.MOD_ID, name));\n' +
@@ -4074,6 +4190,10 @@
     TOOL_ENCH_GROUPS: TOOL_ENCH_GROUPS,
     TOOL_ENCH_MAP: TOOL_ENCH_MAP,
     TOOL_ENCH_IDS: TOOL_ENCH_IDS,
+    ARMOR_ENCH_GROUPS: ARMOR_ENCH_GROUPS,
+    ARMOR_ENCH_MAP: ARMOR_ENCH_MAP,
+    ARMOR_ENCH_IDS: ARMOR_ENCH_IDS,
+    DEFAULT_CURSE_TAGS: DEFAULT_CURSE_TAGS,
     defaultToolProperty: defaultToolProperty,
     normalizeToolProperty: normalizeToolProperty,
     toolPropByType: toolPropByType,
@@ -4082,6 +4202,9 @@
     toolEnchantDependencyOk: toolEnchantDependencyOk,
     defaultToolEnchantments: defaultToolEnchantments,
     normalizeToolItem: normalizeToolItem,
+    armorEnchantApplicable: armorEnchantApplicable,
+    defaultArmorEnchantments: defaultArmorEnchantments,
+    normalizeArmorItem: normalizeArmorItem,
     MOB_EFFECTS: MOB_EFFECTS,
     SOUND_SETS: SOUND_SETS,
     ALTAR_SOUNDS: ALTAR_SOUNDS,

@@ -27,8 +27,8 @@ function fullConfig() {
       { id: 'ruby_apple', name: 'Ruby Apple', kind: 'food', texture: png(), stackSize: 16, nutrition: 8, saturation: 12.8, eatSeconds: 1.6, alwaysEat: true, rarity: 'epic', effects: [{ effect: 'regeneration', duration: 5, amplifier: 1, probability: 1 }, { effect: 'absorption', duration: 120, amplifier: 0, probability: 0.5 }] },
       { id: 'ruby_sword', name: 'Ruby Sword', kind: 'tool', texture: png(), durability: 1561, unbreakable: false, attackDamage: 7.0, attackSpeed: -2.2, properties: [{ type: 'sword', sweep: true, tridentThrow: false }], enchantments: ['unbreaking', 'mending', 'sharpness', 'fire_aspect', 'looting', 'sweeping_edge'], rarity: 'rare' },
       { id: 'ruby_pickaxe', name: 'Ruby Pickaxe', kind: 'tool', texture: png(), durability: 2031, unbreakable: false, attackDamage: 6.0, attackSpeed: -2.8, properties: [{ type: 'pickaxe', harvestTier: 'netherite' }], enchantments: ['unbreaking', 'efficiency', 'silk_touch', 'fortune'] },
-      { id: 'ruby_helmet', name: 'Ruby Helmet', kind: 'armor', texture: png(), slot: 'helmet', armorMaterial: 'diamond', rarity: 'uncommon', fireproof: true },
-      { id: 'ruby_boots', name: 'Ruby Boots', kind: 'armor', texture: png(), slot: 'boots', armorMaterial: 'leather' },
+      { id: 'ruby_helmet', name: 'Ruby Helmet', kind: 'armor', texture: png(), wornTexture: png(), slot: 'helmet', armorMaterial: 'diamond', rarity: 'uncommon', fireproof: true, durability: 407, unbreakable: false, enchantments: ['unbreaking', 'mending', 'protection', 'respiration', 'aqua_affinity'] },
+      { id: 'ruby_boots', name: 'Ruby Boots', kind: 'armor', texture: png(), wornTexture: png(), slot: 'boots', armorMaterial: 'leather', durability: 195, unbreakable: false, enchantments: ['unbreaking', 'mending', 'protection', 'feather_falling', 'depth_strider', 'frost_walker', 'soul_speed'] },
     ],
     blocks: [
       { id: 'ruby_block', name: 'Block of Ruby', shape: 'cube_all', texture: png(), hardness: 5, resistance: 6, sound: 'metal', light: 7, requiresTool: true, toolType: 'pickaxe', tier: 'iron', drops: { mode: 'self', count: 1 } },
@@ -160,9 +160,18 @@ function subsetConfig(kind) {
       { id: 'war_spear', name: 'War Spear', kind: 'tool', texture: png(), durability: 500, unbreakable: false, attackDamage: 7.0, attackSpeed: -2.5,
         properties: [{ type: 'spear' }], enchantments: ['lunge', 'sharpness', 'knockback', 'fire_aspect', 'looting', 'unbreaking', 'mending'] },
       { id: 'tower_shield', name: 'Tower Shield', kind: 'tool', texture: png(), durability: 336, unbreakable: false, attackDamage: 0.0, attackSpeed: -3.0,
-        properties: [{ type: 'shield' }], enchantments: ['unbreaking', 'mending', 'vanishing_curse'] },
+        properties: [{ type: 'shield' }], enchantments: ['unbreaking', 'mending'] },
       { id: 'ruby_shears', name: 'Ruby Shears', kind: 'tool', texture: png(), durability: 238, unbreakable: false, attackDamage: 2.0, attackSpeed: -3.0,
-        properties: [{ type: 'shears' }], enchantments: ['efficiency', 'silk_touch', 'unbreaking', 'mending', 'vanishing_curse'] }
+        properties: [{ type: 'shears' }], enchantments: ['efficiency', 'silk_touch', 'unbreaking', 'mending'] }
+    ];
+  } else if (kind === 'armor') {
+    base.items = [
+      { id: 'ruby_helm', name: 'Ruby Helm', kind: 'armor', texture: png(), wornTexture: png(), slot: 'helmet', armorMaterial: 'diamond', rarity: 'rare', fireproof: false, durability: 407, unbreakable: false,
+        enchantments: ['unbreaking', 'mending', 'protection', 'fire_protection', 'blast_protection', 'projectile_protection', 'thorns', 'respiration', 'aqua_affinity'] },
+      { id: 'ruby_chest', name: 'Ruby Chestplate', kind: 'armor', texture: png(), wornTexture: png(), slot: 'chestplate', armorMaterial: 'netherite', durability: 592, unbreakable: false, enchantments: [] },
+      { id: 'ruby_legs', name: 'Ruby Leggings', kind: 'armor', texture: png(), wornTexture: png(), slot: 'leggings', armorMaterial: 'gold', durability: 225, unbreakable: true, enchantments: ['unbreaking', 'swift_sneak'] },
+      { id: 'ruby_boots', name: 'Ruby Boots', kind: 'armor', texture: png(), wornTexture: png(), slot: 'boots', armorMaterial: 'armadillo_scute', durability: 195, unbreakable: false,
+        enchantments: ['feather_falling', 'depth_strider', 'frost_walker', 'soul_speed'] }
     ];
   } else if (kind === 'block') {
     base.blocks = [

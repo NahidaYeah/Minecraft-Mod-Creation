@@ -599,12 +599,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: #67c93f; width: 16px
 .tool-meta-check { display: flex; align-items: center; min-height: 34px; padding-bottom: 6px; }
 .tool-editor .note { margin-top: 10px; }
 .is-disabled input { opacity: .5; cursor: not-allowed; }
-.tool-ench-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; padding: 10px 12px; background: var(--mc-deep, #181b20); border: 2px solid var(--mc-line, #0c0e11); box-shadow: inset 2px 2px 0 rgba(0, 0, 0, .35), inset -1px -1px 0 rgba(255, 255, 255, .04); }
+.tool-ench-grid { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; background: var(--mc-deep, #181b20); border: 2px solid var(--mc-line, #0c0e11); box-shadow: inset 2px 2px 0 rgba(0, 0, 0, .35), inset -1px -1px 0 rgba(255, 255, 255, .04); }
 .tool-ench-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .tool-ench-group.is-off .opt-toggle { opacity: .45; }
 .tool-ench-title { color: var(--mc-dim, var(--muted)); font-size: 11.5px; margin-bottom: 2px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .tool-ench-warn { color: #d9a85f; font-size: 10.5px; border: 1px solid var(--mc-line, #0c0e11); background: var(--mc-brown-2, #3b2f23); padding: 1px 4px; }
+.tool-ench-items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px 14px; align-items: center; }
 .tool-ench-group .opt-toggle { font-size: 12.5px; }
+.tool-ench-section { margin-top: 14px; }
 .tool-prop-list { display: flex; flex-direction: column; gap: 10px; }
 .tool-prop-row { background: var(--mc-deep, #181b20); border: 2px solid var(--mc-line, #0c0e11); box-shadow: inset 2px 2px 0 rgba(0, 0, 0, .35), inset -1px -1px 0 rgba(255, 255, 255, .04); padding: 10px 12px; }
 .tool-prop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
@@ -1111,7 +1113,7 @@ body.view-export .topbar .export-btn { display: none !important; }
   .grid3, .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .version-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .brand-sub { display: none; }
-  .tool-ench-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tool-ench-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 760px) {
@@ -1144,7 +1146,7 @@ body.view-export .topbar .export-btn { display: none !important; }
   .craft-cell { width: 48px; height: 48px; }
   .craft-arrow { transform: rotate(90deg); }
   .pv-stats { grid-template-columns: repeat(3, 1fr); }
-  .tool-ench-grid { grid-template-columns: minmax(0, 1fr); }
+  .tool-ench-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tool-prop-fields .field { flex: 1 1 100%; min-width: 0; }
 }
 
