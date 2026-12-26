@@ -623,6 +623,8 @@
       if (m.spawnEgg) claimItemId((m.id || 'mob') + '_spawn_egg', label + ' 刷怪蛋');
       (m.drops || []).forEach(function (d) {
         if (!isMcId(d.item)) errors.push(label + ' 掉落物 ID 无效: ' + d.item);
+        var dropProbability = d.probability === undefined || d.probability === null || d.probability === '' ? 1 : Number(d.probability);
+        if (!isFinite(dropProbability) || dropProbability < 0 || dropProbability > 1) errors.push(label + ' 掉落概率需为 0-1 之间的数字: ' + d.probability);
       });
     });
 
@@ -4117,9 +4119,20 @@
         var drops = (m.drops || []).map(function (d) {
           var min = clamp(ji(d.min, 1), 1, 64);
           var max = Math.max(min, clamp(ji(d.max, min), 1, 64));
+          var chanceRaw = d.probability === undefined || d.probability === null || d.probability === '' ? 1 : Number(d.probability);
+          var chance = isFinite(chanceRaw) ? clamp(chanceRaw, 0, 1) : 1;
+          if (chance <= 0) {
+            return '';
+          }
           var cnt = min === max ? String(min) : 'Mth.nextInt(this.getRandom(), ' + min + ', ' + max + ')';
-          return '        this.spawnAtLocation(level, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse("' + d.item + '")), ' + cnt + '));';
-        }).join('\n');
+          var dropCall = 'this.spawnAtLocation(level, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse("' + d.item + '")), ' + cnt + '));';
+          if (chance >= 1) {
+            return '        ' + dropCall;
+          }
+          return '        if (this.getRandom().nextFloat() < ' + jf(chance) + ') {\n' +
+            '            ' + dropCall + '\n' +
+            '        }';
+        }).filter(Boolean).join('\n');
         var dropMethod =
           '    @Override\n' +
           '    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {\n' +

@@ -3348,6 +3348,8 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
       if (m.spawnEgg) claimItemId((m.id || 'mob') + '_spawn_egg', label + ' 刷怪蛋');
       (m.drops || []).forEach(function (d) {
         if (!isMcId(d.item)) errors.push(label + ' 掉落物 ID 无效: ' + d.item);
+        var dropProbability = d.probability === undefined || d.probability === null || d.probability === '' ? 1 : Number(d.probability);
+        if (!isFinite(dropProbability) || dropProbability < 0 || dropProbability > 1) errors.push(label + ' 掉落概率需为 0-1 之间的数字: ' + d.probability);
       });
     });
 
@@ -6842,9 +6844,20 @@ input[type="file"] { color: var(--mc-dim); font-family: var(--font-body); font-s
         var drops = (m.drops || []).map(function (d) {
           var min = clamp(ji(d.min, 1), 1, 64);
           var max = Math.max(min, clamp(ji(d.max, min), 1, 64));
+          var chanceRaw = d.probability === undefined || d.probability === null || d.probability === '' ? 1 : Number(d.probability);
+          var chance = isFinite(chanceRaw) ? clamp(chanceRaw, 0, 1) : 1;
+          if (chance <= 0) {
+            return '';
+          }
           var cnt = min === max ? String(min) : 'Mth.nextInt(this.getRandom(), ' + min + ', ' + max + ')';
-          return '        this.spawnAtLocation(level, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse("' + d.item + '")), ' + cnt + '));';
-        }).join('\n');
+          var dropCall = 'this.spawnAtLocation(level, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse("' + d.item + '")), ' + cnt + '));';
+          if (chance >= 1) {
+            return '        ' + dropCall;
+          }
+          return '        if (this.getRandom().nextFloat() < ' + jf(chance) + ') {\n' +
+            '            ' + dropCall + '\n' +
+            '        }';
+        }).filter(Boolean).join('\n');
         var dropMethod =
           '    @Override\n' +
           '    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {\n' +
@@ -9205,7 +9218,10 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
           id: String(m.id || '').trim(), name: m.name || '', model: m.model, behavior: m.behavior, texture: m.texture ? m.texture.bytes : null,
           health: numOr(m.health, 20), damage: numOr(m.damage, 0), speed: numOr(m.speed, 0.25), followRange: numOr(m.followRange, 16),
           burnsInSunlight: !!m.burnsInSunlight, size: numOr(m.size, 2),
-          drops: (m.drops || []).filter(function (d) { return d.item && String(d.item).trim(); }).map(function (d) { return { item: String(d.item).trim(), min: numOr(d.min, 1), max: numOr(d.max, 1) }; }),
+          drops: (m.drops || []).filter(function (d) { return d.item && String(d.item).trim(); }).map(function (d) {
+            var chance = d.probability === undefined || d.probability === null || d.probability === '' ? 1 : Number(d.probability);
+            return { item: String(d.item).trim(), min: numOr(d.min, 1), max: numOr(d.max, 1), probability: chance };
+          }),
           xp: numOr(m.xp, 0), spawnEgg: !!m.spawnEgg,
           naturalSpawn: { enabled: !!ns.enabled, weight: numOr(ns.weight, 10), minGroup: numOr(ns.minGroup, 1), maxGroup: numOr(ns.maxGroup, 2) }
         };
@@ -10360,6 +10376,7 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
     var idx = S.mobs.indexOf(m);
     if (!m.naturalSpawn) m.naturalSpawn = { enabled: false, weight: 10, minGroup: 1, maxGroup: 2 };
     if (!Array.isArray(m.drops)) m.drops = [];
+    m.drops.forEach(function (d) { if (d.probability === undefined || d.probability === null) d.probability = 1; });
     if (!m.aggro) m.aggro = { onHurt: true, onNearbyHurt: false, nearbyRadius: 8, equipmentTrigger: false, equipmentSlot: 'head', equipmentItem: '' };
     if (!m.aggro.equipmentSlot) m.aggro.equipmentSlot = 'head';
     var body = h('div');
@@ -10448,14 +10465,17 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
         minInput.addEventListener('input', function () { d.min = minInput.value === '' ? '' : Number(minInput.value); schedulePreview(); });
         var maxInput = h('input', { type: 'number', value: d.max === undefined ? 1 : d.max, min: 1, max: 64, step: 1 });
         maxInput.addEventListener('input', function () { d.max = maxInput.value === '' ? '' : Number(maxInput.value); schedulePreview(); });
+        var probInput = h('input', { type: 'number', value: d.probability === undefined || d.probability === null ? 1 : d.probability, min: 0, max: 1, step: 0.05, placeholder: '1', title: '0-1（1 = 必掉，0.5 = 50%，0 = 永不掉落）；每行独立判定，命中后在最少-最多数量间随机，留空默认 1' });
+        probInput.addEventListener('input', function () { d.probability = probInput.value === '' ? '' : Number(probInput.value); schedulePreview(); });
         dl.appendChild(h('div', { class: 'dyn-row' },
           h('div', { class: 'field', style: 'flex:2 1 180px' }, h('label', { class: 'lbl', text: '掉落物品 ' + (di + 1) }), itemInput),
           h('div', { class: 'field' }, h('label', { class: 'lbl', text: '最少' }), minInput),
           h('div', { class: 'field' }, h('label', { class: 'lbl', text: '最多' }), maxInput),
+          h('div', { class: 'field', style: 'flex:0 1 132px', title: probInput.title }, h('label', { class: 'lbl', text: '掉落概率（0-1）' }), probInput),
           h('button', { class: 'btn tiny danger row-del', type: 'button', text: '删除', onclick: function () { m.drops.splice(di, 1); paintDrops(); schedulePreview(); } })));
       });
       dropsBox.appendChild(dl);
-      dropsBox.appendChild(h('button', { class: 'btn small', type: 'button', style: 'margin-top:8px', text: '+ 添加掉落物', onclick: function () { m.drops.push({ item: '', min: 1, max: 1 }); paintDrops(); schedulePreview(); } }));
+      dropsBox.appendChild(h('button', { class: 'btn small', type: 'button', style: 'margin-top:8px', text: '+ 添加掉落物', onclick: function () { m.drops.push({ item: '', min: 1, max: 1, probability: 1 }); paintDrops(); schedulePreview(); } }));
     }
     paintDrops();
     body.appendChild(dropsBox);
@@ -13141,9 +13161,9 @@ window.VANILLA_RECIPES = {"crafting_shaped":{"inputs":["acacia_log","acacia_plan
         { _key: nk(), id: 'ruby_furnace_smelt', type: 'station', station: 'ruby_furnace', cells: ['rubymod:ruby_ore', '', '', '', '', '', '', '', ''], ingredients: [''], ingredient: '', result: { id: 'rubymod:ruby', count: 2 }, cookingtime: '', experience: '', group: '' }
       ];
       S.mobs = [
-        { _key: nk(), id: 'ruby_zombie', name: '红宝石僵尸', model: 'humanoid', behavior: 'hostile', texture: tZombie, health: 24, damage: 4, speed: 0.25, followRange: 24, burnsInSunlight: true, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 2 }, { item: 'minecraft:rotten_flesh', min: 1, max: 1 }], xp: 7, spawnEgg: true, naturalSpawn: { enabled: true, weight: 20, minGroup: 1, maxGroup: 3 } },
-        { _key: nk(), id: 'ruby_slime', name: '红宝石史莱姆', model: 'cube', behavior: 'hostile', texture: tCube, health: 16, damage: 3, speed: 0.3, followRange: 16, burnsInSunlight: false, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 1 }], xp: 5, spawnEgg: true, naturalSpawn: { enabled: true, weight: 10, minGroup: 1, maxGroup: 2 } },
-        { _key: nk(), id: 'ruby_guard', name: '红宝石守卫', model: 'humanoid', behavior: 'neutral', texture: tZombie, health: 30, damage: 5, speed: 0.26, followRange: 24, burnsInSunlight: false, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 2 }], xp: 6, spawnEgg: true, naturalSpawn: { enabled: true, weight: 8, minGroup: 1, maxGroup: 2 }, aggro: { onHurt: true, onNearbyHurt: true, nearbyRadius: 8, equipmentTrigger: true, equipmentSlot: 'head', equipmentItem: 'minecraft:iron_helmet' } }
+        { _key: nk(), id: 'ruby_zombie', name: '红宝石僵尸', model: 'humanoid', behavior: 'hostile', texture: tZombie, health: 24, damage: 4, speed: 0.25, followRange: 24, burnsInSunlight: true, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 2, probability: 0.5 }, { item: 'minecraft:rotten_flesh', min: 1, max: 1 }], xp: 7, spawnEgg: true, naturalSpawn: { enabled: true, weight: 20, minGroup: 1, maxGroup: 3 } },
+        { _key: nk(), id: 'ruby_slime', name: '红宝石史莱姆', model: 'cube', behavior: 'hostile', texture: tCube, health: 16, damage: 3, speed: 0.3, followRange: 16, burnsInSunlight: false, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 1, probability: 1 }], xp: 5, spawnEgg: true, naturalSpawn: { enabled: true, weight: 10, minGroup: 1, maxGroup: 2 } },
+        { _key: nk(), id: 'ruby_guard', name: '红宝石守卫', model: 'humanoid', behavior: 'neutral', texture: tZombie, health: 30, damage: 5, speed: 0.26, followRange: 24, burnsInSunlight: false, size: 2, drops: [{ item: 'rubymod:ruby', min: 1, max: 2, probability: 0.75 }], xp: 6, spawnEgg: true, naturalSpawn: { enabled: true, weight: 8, minGroup: 1, maxGroup: 2 }, aggro: { onHurt: true, onNearbyHurt: true, nearbyRadius: 8, equipmentTrigger: true, equipmentSlot: 'head', equipmentItem: 'minecraft:iron_helmet' } }
       ];
       S.container = { id: 'ruby_chest', name: '红宝石储物箱', texture: tChest, hardness: 2.5, resistance: 2.5, sound: 'wood' };
       S.redstone = { id: 'ruby_lamp', name: '红宝石灯', texture: tLampOff, texturePowered: tLampOn, hardness: 3, resistance: 3, sound: 'metal' };
